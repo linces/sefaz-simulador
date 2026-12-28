@@ -280,3 +280,44 @@ func TestCTeMDFeLinkBlockAndNFSeNacional(t *testing.T) {
 		t.Fatalf("expected 201 NFSe Nacional, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestANTTAndSVGPreview(t *testing.T) {
+	srv := New(Config{DefaultUF: "31"})
+
+	// CIOT below floor -> 422
+	req := httptest.NewRequest(http.MethodPost, "/antt/v1/ciot", strings.NewReader(`{"rntrc":"12345678","valorFrete":500,"pisoMinimo":900}`))
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 CIOT floor block, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// CIOT valid -> 201
+	req = httptest.NewRequest(http.MethodPost, "/antt/v1/ciot", strings.NewReader(`{"rntrc":"12345678","valorFrete":1200,"pisoMinimo":900}`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 CIOT ok, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Vale-Pedagio cash forbidden -> 422
+	req = httptest.NewRequest(http.MethodPost, "/antt/v1/vale-pedagio", strings.NewReader(`{"valor":150,"formaPagamento":"especie"}`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 cash forbidden, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// SVG preview after authorizing NF-e
+	ch := makeValidChNFe("3126121234567800019555001000000333100000333")
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeAutorizacao4", strings.NewReader(sampleNFeXML(ch, "75.00", "75.00", false, false)))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/preview/"+ch, nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "SEM VALOR FISCAL") {
+		t.Fatalf("expected SVG preview 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

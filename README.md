@@ -42,7 +42,7 @@ docker run --rm -p 8099:8099 sefaz-simulador
 ## Endpoints
 
 | Método | Rota | Descrição |
-|---|---|---|
+| --- | --- | --- |
 | `GET` | `/` | Página de status local (contadores em tempo real e tabela de rotas) |
 | `POST` | `/ws/NFeStatusServico4` | SOAP 1.2 Status do Serviço (`107`) |
 | `POST` | `/ws/NFeAutorizacao4` | SOAP 1.2 Autorização síncrona (`100`/`104`) ou assíncrona `indSinc=0` (`103`), duplicidade (`204`/`539`), inutilizada (`206`), schema (`215`), assinatura (`297`), total (`610`) |
@@ -56,6 +56,9 @@ docker run --rm -p 8099:8099 sefaz-simulador
 | `POST` | `/ws/MDFeRecepcaoSinc` | SOAP 1.2 MDF-e 3.00 (vincula CT-e e bloqueia cancelamento -> `528`) |
 | `POST` | `/ws/MDFeRecepcaoEvento` | SOAP 1.2 Encerramento MDF-e (`110112`, libera CT-e vinculado) |
 | `POST` | `/nfse/v1/dps` | REST/JSON NFS-e Nacional (SEFIN/DPS com suporte `ibscbs`) |
+| `POST` | `/antt/v1/ciot` | REST/JSON ANTT CIOT (bloqueia frete abaixo do piso mínimo -> `422`) |
+| `POST` | `/antt/v1/vale-pedagio` | REST/JSON ANTT Vale-Pedágio (bloqueia pagamento em espécie -> `422`) |
+| `GET` | `/v1/preview/{chave}` | Preview SVG offline do documento com marca `SEM VALOR FISCAL` |
 | `POST` | `/v1/validate` | Validação REST JSON de XML NF-e/NFC-e |
 | `GET` | `/v1/cstats` | Catálogo de `cStat` (`sefaz` vs `svrs`) |
 | `POST` | `/v1/reset` | Limpa o estado em memória |
@@ -65,7 +68,7 @@ docker run --rm -p 8099:8099 sefaz-simulador
 ## Headers de Modo Caos
 
 | Header | Exemplo | Efeito |
-|---|---|---|
+| --- | --- | --- |
 | `X-Mock-CStat` | `656` | Força o `cStat` de resposta |
 | `X-Mock-Profile` | `svrs` ou `sefaz` | Alterna texto realista de `xMotivo` |
 | `X-Mock-UF` | `31` | Define `cUF` da resposta |

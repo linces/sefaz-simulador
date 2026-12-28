@@ -95,6 +95,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/ws/MDFeRecepcaoSinc", s.handleMDFeAutorizacao)
 	s.mux.HandleFunc("/ws/MDFeRecepcaoEvento", s.handleMDFeEvento)
 	s.mux.HandleFunc("/nfse/v1/dps", s.handleNFSeNacional)
+
+	// ANTT (CIOT / Vale-Pedagio) & Offline SVG Preview
+	s.mux.HandleFunc("/antt/v1/ciot", s.handleCIOT)
+	s.mux.HandleFunc("/antt/v1/vale-pedagio", s.handleValePedagio)
+	s.mux.HandleFunc("/v1/preview/", s.handlePreviewSVG)
 }
 
 func (s *Server) ufAndProfile(r *http.Request, body []byte) (string, string) {
@@ -174,6 +179,9 @@ code{background:#1e293b;padding:2px 6px;border-radius:4px;color:#e2e8f0;font-siz
 <tr><td>POST</td><td><code>/ws/MDFeRecepcaoSinc</code></td><td>MDF-e 3.00 (vincula CT-e e bloqueia cancelamento 528)</td></tr>
 <tr><td>POST</td><td><code>/ws/MDFeRecepcaoEvento</code></td><td>Encerramento MDF-e (110112 libera CT-e)</td></tr>
 <tr><td>POST</td><td><code>/nfse/v1/dps</code></td><td>NFS-e Nacional SEFIN (DPS JSON -> NFSe)</td></tr>
+<tr><td>POST</td><td><code>/antt/v1/ciot</code></td><td>ANTT CIOT (bloqueia frete abaixo do piso minimo)</td></tr>
+<tr><td>POST</td><td><code>/antt/v1/vale-pedagio</code></td><td>ANTT Vale-Pedagio (bloqueia pagamento em especie)</td></tr>
+<tr><td>GET</td><td><code>/v1/preview/{chave}</code></td><td>Preview SVG offline sem valor fiscal</td></tr>
 <tr><td>POST</td><td><code>/v1/validate</code></td><td>Validacao REST JSON (NT 2025.002)</td></tr>
 <tr><td>GET</td><td><code>/v1/cstats</code></td><td>Catalogo de cStat (sefaz vs svrs)</td></tr>
 <tr><td>POST</td><td><code>/mcp</code></td><td>JSON-RPC 2.0 MCP offline</td></tr>
