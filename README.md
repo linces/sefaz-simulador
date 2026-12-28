@@ -20,6 +20,12 @@ Simulador open-source (MIT) em binário único Go para testar emissores fiscais 
 go run ./cmd/sefaz-mock -addr :8099
 ```
 
+Com persistência opcional em arquivo JSON (sem precisar de banco externo):
+
+```bash
+go run ./cmd/sefaz-mock -addr :8099 -state-file ./sefaz-state.json
+```
+
 Com assinatura obrigatória (`cStat 297`):
 
 ```bash
@@ -50,7 +56,7 @@ docker run --rm -p 8099:8099 sefaz-simulador
 | `POST` | `/ws/NFeConsultaProtocolo4` | SOAP 1.2 Consulta por `chNFe` (`100`/`217`) |
 | `POST` | `/ws/NFeRecepcaoEvento4` | SOAP 1.2 Eventos / Cancelamento (`135`/`217`) |
 | `POST` | `/ws/NFeInutilizacao4` | SOAP 1.2 Inutilização de numeração (`102`, bloqueia emissão futura na faixa com `206`) |
-| `POST` | `/ws/NFeDistribuicaoDFe` | SOAP 1.2 DFe (`137` e `656` após `-max-dist-hits`) |
+| `POST` | `/ws/NFeDistribuicaoDFe` | SOAP 1.2 DFe (`138` com `docZip` gzip+base64, `137` vazio, `656` após `-max-dist-hits`) |
 | `POST` | `/ws/CTeStatusServicoV4` | SOAP 1.2 Status CT-e 4.00 (`107`) |
 | `POST` | `/ws/CTeRecepcaoSincV4` | SOAP 1.2 CT-e 4.00 síncrono (rejeita `tpCTe=2` extinto -> `215`) |
 | `POST` | `/ws/MDFeRecepcaoSinc` | SOAP 1.2 MDF-e 3.00 (vincula CT-e e bloqueia cancelamento -> `528`) |
@@ -59,6 +65,7 @@ docker run --rm -p 8099:8099 sefaz-simulador
 | `POST` | `/antt/v1/ciot` | REST/JSON ANTT CIOT (bloqueia frete abaixo do piso mínimo -> `422`) |
 | `POST` | `/antt/v1/vale-pedagio` | REST/JSON ANTT Vale-Pedágio (bloqueia pagamento em espécie -> `422`) |
 | `GET` | `/v1/preview/{chave}` | Preview SVG offline do documento com marca `SEM VALOR FISCAL` |
+| `GET` | `/openapi.json` | Especificação OpenAPI 3.0 (importável em Postman, Insomnia e Bruno) |
 | `POST` | `/v1/validate` | Validação REST JSON de XML NF-e/NFC-e |
 | `GET` | `/v1/cstats` | Catálogo de `cStat` (`sefaz` vs `svrs`) |
 | `POST` | `/v1/reset` | Limpa o estado em memória |

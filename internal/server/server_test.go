@@ -321,3 +321,41 @@ func TestANTTAndSVGPreview(t *testing.T) {
 		t.Fatalf("expected SVG preview 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestDistDFeDocZipPersistenceAndOpenAPI(t *testing.T) {
+	statePath := t.TempDir() + "/sefaz_state.json"
+	srv := New(Config{DefaultUF: "31", StateFile: statePath, MaxDistHits: 5})
+
+	ch := makeValidChNFe("3126121234567800019555001000000444100000444")
+	req := httptest.NewRequest(http.MethodPost, "/ws/NFeAutorizacao4", strings.NewReader(sampleNFeXML(ch, "200.00", "200.00", false, true)))
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>100</cStat>") {
+		t.Fatalf("expected 100, got: %s", rec.Body.String())
+	}
+
+	// DistDFe returns 138 with docZip gzip+base64
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeDistribuicaoDFe", strings.NewReader(`<distDFeInt><CNPJ>12345678000195</CNPJ><ultNSU>000000000000000</ultNSU></distDFeInt>`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>138</cStat>") || !strings.Contains(rec.Body.String(), "<docZip") {
+		t.Fatalf("expected 138 + docZip, got: %s", rec.Body.String())
+	}
+
+	// Reload new server instance from JSON state file -> document is still there
+	srv2 := New(Config{DefaultUF: "31", StateFile: statePath})
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeConsultaProtocolo4", strings.NewReader(`<consSitNFe><chNFe>`+ch+`</chNFe></consSitNFe>`))
+	rec = httptest.NewRecorder()
+	srv2.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>100</cStat>") {
+		t.Fatalf("expected persisted doc 100 after reload, got: %s", rec.Body.String())
+	}
+
+	// OpenAPI 3.0 endpoint
+	req = httptest.NewRequest(http.MethodGet, "/openapi.json", nil)
+	rec = httptest.NewRecorder()
+	srv2.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"openapi":"3.0.3"`) {
+		t.Fatalf("expected OpenAPI 3.0 JSON, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

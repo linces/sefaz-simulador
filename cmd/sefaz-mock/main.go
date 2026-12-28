@@ -17,6 +17,7 @@ func main() {
 	defaultUF := flag.String("uf", "31", "Default cUF (e.g. 31=MG, 35=SP)")
 	reqSig := flag.Bool("require-signature", false, "Reject NF-e XML missing <Signature> (cStat 297)")
 	maxDist := flag.Int("max-dist-hits", 20, "Max NFeDistribuicaoDFe calls per CNPJ before simulating cStat 656")
+	stateFile := flag.String("state-file", "", "Optional JSON file path to persist mock state across restarts")
 	certFile := flag.String("cert", "", "Optional TLS server certificate PEM")
 	keyFile := flag.String("key", "", "Optional TLS server key PEM")
 	caFile := flag.String("ca", "", "Optional client CA PEM (enables mTLS when combined with -mtls)")
@@ -27,6 +28,7 @@ func main() {
 		RequireSignature: *reqSig,
 		DefaultUF:        *defaultUF,
 		MaxDistHits:      *maxDist,
+		StateFile:        *stateFile,
 	})
 
 	srv := &http.Server{

@@ -15,6 +15,7 @@ type Config struct {
 	RequireSignature bool
 	DefaultUF        string
 	MaxDistHits      int
+	StateFile        string
 }
 
 // Server exposes drop-in SOAP 1.2 SEFAZ webservices, REST diagnostics, and an MCP endpoint.
@@ -46,6 +47,9 @@ func New(cfg Config) *Server {
 		cfg.MaxDistHits = 20
 	}
 	s := &Server{cfg: cfg, store: NewStore(), mux: http.NewServeMux()}
+	if cfg.StateFile != "" {
+		_ = s.store.LoadFromFile(cfg.StateFile)
+	}
 	s.routes()
 	return s
 }
@@ -96,10 +100,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/ws/MDFeRecepcaoEvento", s.handleMDFeEvento)
 	s.mux.HandleFunc("/nfse/v1/dps", s.handleNFSeNacional)
 
-	// ANTT (CIOT / Vale-Pedagio) & Offline SVG Preview
+	// ANTT (CIOT / Vale-Pedagio), OpenAPI 3.0 & Offline SVG Preview
 	s.mux.HandleFunc("/antt/v1/ciot", s.handleCIOT)
 	s.mux.HandleFunc("/antt/v1/vale-pedagio", s.handleValePedagio)
 	s.mux.HandleFunc("/v1/preview/", s.handlePreviewSVG)
+	s.mux.HandleFunc("/openapi.json", s.handleOpenAPI)
 }
 
 func (s *Server) ufAndProfile(r *http.Request, body []byte) (string, string) {
@@ -182,6 +187,7 @@ code{background:#1e293b;padding:2px 6px;border-radius:4px;color:#e2e8f0;font-siz
 <tr><td>POST</td><td><code>/antt/v1/ciot</code></td><td>ANTT CIOT (bloqueia frete abaixo do piso minimo)</td></tr>
 <tr><td>POST</td><td><code>/antt/v1/vale-pedagio</code></td><td>ANTT Vale-Pedagio (bloqueia pagamento em especie)</td></tr>
 <tr><td>GET</td><td><code>/v1/preview/{chave}</code></td><td>Preview SVG offline sem valor fiscal</td></tr>
+<tr><td>GET</td><td><code>/openapi.json</code></td><td>Especificacao OpenAPI 3.0 (Postman/Insomnia/Bruno)</td></tr>
 <tr><td>POST</td><td><code>/v1/validate</code></td><td>Validacao REST JSON (NT 2025.002)</td></tr>
 <tr><td>GET</td><td><code>/v1/cstats</code></td><td>Catalogo de cStat (sefaz vs svrs)</td></tr>
 <tr><td>POST</td><td><code>/mcp</code></td><td>JSON-RPC 2.0 MCP offline</td></tr>
@@ -288,6 +294,7 @@ func (s *Server) handleAutorizacao(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeSOAP(w, autorizacaoSOAP(rec.CUF, rec.ChNFe, rec.NProt, rec.DigVal, "100", xMotivoFor("100", profile)))
+	s.maybeSaveState()
 }
 
 func (s *Server) handleRetAutorizacao(w http.ResponseWriter, r *http.Request) {
@@ -408,5 +415,6 @@ func (s *Server) handleDistDFe(w http.ResponseWriter, r *http.Request) {
 		writeSOAP(w, distDFeSOAP("656", xMotivoFor("656", profile), "000000000000000"))
 		return
 	}
-	writeSOAP(w, distDFeSOAP("137", xMotivoFor("137", profile), "000000000000000"))
+	ultNSU := parseUltNSU(raw)
+	writeSOAP(w, s.distDFeWithDocsSOAP(ultNSU, profile))
 }
