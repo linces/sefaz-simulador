@@ -54,7 +54,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Deterministic HTTP status override (e.g. 504 to test SVC/offline fallback).
 	if codeStr := r.Header.Get("X-Mock-HTTP-Status"); codeStr != "" {
 		if code, err := strconv.Atoi(codeStr); err == nil && code >= 400 && code <= 599 {
-			http.Error(w, http.StatusText(code)+" (simulated by sefaz-dropin-mock)", code)
+			http.Error(w, http.StatusText(code)+" (simulated by sefaz-simulador)", code)
 			return
 		}
 	}
@@ -105,7 +105,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":               true,
-		"service":          "sefaz-dropin-mock",
+		"service":          "sefaz-simulador",
 		"version":          "1.0.0",
 		"tpAmb":            2,
 		"documentsStored":  s.store.Count(),

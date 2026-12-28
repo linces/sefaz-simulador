@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/linces/sefaz-dropin-mock/internal/server"
+	"github.com/linces/sefaz-simulador/internal/server"
 )
 
 func main() {
@@ -52,10 +52,10 @@ func main() {
 			}
 		}
 		srv.TLSConfig = tlsCfg
-		log.Printf("sefaz-dropin-mock listening on https://%s (mtls=%v, requireSig=%v)", *addr, *mtls, *reqSig)
+		log.Printf("sefaz-simulador listening on https://%s (mtls=%v, requireSig=%v)", *addr, *mtls, *reqSig)
 		log.Fatal(srv.ListenAndServeTLS(*certFile, *keyFile))
 	}
 
-	log.Printf("sefaz-dropin-mock listening on http://%s (tpAmb=2, requireSig=%v)", *addr, *reqSig)
+	log.Printf("sefaz-simulador listening on http://%s (tpAmb=2, requireSig=%v)", *addr, *reqSig)
 	log.Fatal(srv.ListenAndServe())
 }

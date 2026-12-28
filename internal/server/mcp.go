@@ -43,7 +43,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			ID:      req.ID,
 			Result: map[string]any{
 				"protocolVersion": "2024-11-05",
-				"serverInfo":      map[string]any{"name": "sefaz-dropin-mock", "version": "1.0.0"},
+				"serverInfo":      map[string]any{"name": "sefaz-simulador", "version": "1.0.0"},
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 			},
 		})

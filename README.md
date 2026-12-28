@@ -35,8 +35,8 @@ go run ./cmd/sefaz-mock -addr :8443 -cert server.pem -key server.key -ca ca.pem 
 Via Docker:
 
 ```bash
-docker build -t sefaz-dropin-mock .
-docker run --rm -p 8099:8099 sefaz-dropin-mock
+docker build -t sefaz-simulador .
+docker run --rm -p 8099:8099 sefaz-simulador
 ```
 
 ## Endpoints

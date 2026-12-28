@@ -1,3 +1,3 @@
-module github.com/linces/sefaz-dropin-mock
+module github.com/linces/sefaz-simulador
 
 go 1.24
