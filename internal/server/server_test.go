@@ -358,4 +358,21 @@ func TestDistDFeDocZipPersistenceAndOpenAPI(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"openapi":"3.0.3"`) {
 		t.Fatalf("expected OpenAPI 3.0 JSON, got %d: %s", rec.Code, rec.Body.String())
 	}
+
+	// Download simulated nfeProc XML
+	req = httptest.NewRequest(http.MethodGet, "/v1/xml/"+ch, nil)
+	rec = httptest.NewRecorder()
+	srv2.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<nfeProc") || !strings.Contains(rec.Body.String(), "SEM VALOR FISCAL") {
+		t.Fatalf("expected nfeProc XML download 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Manifestacao do Destinatario (210210) on external supplier NF-e not in store
+	supplierCh := makeValidChNFe("3526129999999900019155001000000111100000111")
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeRecepcaoEvento4", strings.NewReader(`<envEvento><infEvento><chNFe>`+supplierCh+`</chNFe><tpEvento>210210</tpEvento></infEvento></envEvento>`))
+	rec = httptest.NewRecorder()
+	srv2.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>135</cStat>") {
+		t.Fatalf("expected 135 for Manifestacao 210210, got: %s", rec.Body.String())
+	}
 }

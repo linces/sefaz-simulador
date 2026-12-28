@@ -100,10 +100,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/ws/MDFeRecepcaoEvento", s.handleMDFeEvento)
 	s.mux.HandleFunc("/nfse/v1/dps", s.handleNFSeNacional)
 
-	// ANTT (CIOT / Vale-Pedagio), OpenAPI 3.0 & Offline SVG Preview
+	// ANTT (CIOT / Vale-Pedagio), OpenAPI 3.0 & Offline Previews/Downloads
 	s.mux.HandleFunc("/antt/v1/ciot", s.handleCIOT)
 	s.mux.HandleFunc("/antt/v1/vale-pedagio", s.handleValePedagio)
 	s.mux.HandleFunc("/v1/preview/", s.handlePreviewSVG)
+	s.mux.HandleFunc("/v1/xml/", s.handleDownloadXML)
 	s.mux.HandleFunc("/openapi.json", s.handleOpenAPI)
 }
 
@@ -187,6 +188,7 @@ code{background:#1e293b;padding:2px 6px;border-radius:4px;color:#e2e8f0;font-siz
 <tr><td>POST</td><td><code>/antt/v1/ciot</code></td><td>ANTT CIOT (bloqueia frete abaixo do piso minimo)</td></tr>
 <tr><td>POST</td><td><code>/antt/v1/vale-pedagio</code></td><td>ANTT Vale-Pedagio (bloqueia pagamento em especie)</td></tr>
 <tr><td>GET</td><td><code>/v1/preview/{chave}</code></td><td>Preview SVG offline sem valor fiscal</td></tr>
+<tr><td>GET</td><td><code>/v1/xml/{chave}</code></td><td>Download do XML nfeProc simulado (tpAmb=2)</td></tr>
 <tr><td>GET</td><td><code>/openapi.json</code></td><td>Especificacao OpenAPI 3.0 (Postman/Insomnia/Bruno)</td></tr>
 <tr><td>POST</td><td><code>/v1/validate</code></td><td>Validacao REST JSON (NT 2025.002)</td></tr>
 <tr><td>GET</td><td><code>/v1/cstats</code></td><td>Catalogo de cStat (sefaz vs svrs)</td></tr>
@@ -391,12 +393,21 @@ func (s *Server) handleEvento(w http.ResponseWriter, r *http.Request) {
 		writeSOAP(w, eventoSOAP(uf, ch, tp, "", "528", "Rejeicao: Cancelamento negado pois ha MDF-e ativo vinculado ao CT-e"))
 		return
 	}
+	// Manifestacao do Destinatario (210200/210210/210220/210240) applies to supplier NF-es
+	// that may not exist in the local issuer store.
+	if tp == "210200" || tp == "210210" || tp == "210220" || tp == "210240" {
+		_, _ = s.store.RecordEvent(ch, tp)
+		writeSOAP(w, eventoSOAP(uf, ch, tp, s.store.NextProtocol(uf), "135", "Evento registrado e vinculado a NF-e (Manifestacao do Destinatario)"))
+		s.maybeSaveState()
+		return
+	}
 	rec, ok := s.store.RecordEvent(ch, tp)
 	if !ok {
 		writeSOAP(w, eventoSOAP(uf, ch, tp, "", "217", xMotivoFor("217", profile)))
 		return
 	}
 	writeSOAP(w, eventoSOAP(rec.CUF, rec.ChNFe, tp, s.store.NextProtocol(rec.CUF), "135", xMotivoFor("135", profile)))
+	s.maybeSaveState()
 }
 
 func (s *Server) handleDistDFe(w http.ResponseWriter, r *http.Request) {

@@ -141,6 +141,49 @@ func (s *Server) distDFeWithDocsSOAP(ultNSU int, profile string) []byte {
 	return soapEnvelope("nfeDistDFeInteresseResult", inner)
 }
 
+func (s *Server) handleDownloadXML(w http.ResponseWriter, r *http.Request) {
+	ch := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/v1/xml/"))
+	if len(ch) != 44 {
+		http.Error(w, "informe uma chave de 44 digitos em /v1/xml/{chave}", http.StatusBadRequest)
+		return
+	}
+	rec, ok := s.store.Get(ch)
+	if !ok {
+		http.Error(w, "documento nao encontrado no simulador", http.StatusNotFound)
+		return
+	}
+	cStat, xMot := "100", "Autorizado o uso da NF-e (SIMULACAO - SEM VALOR FISCAL)"
+	if rec.Cancelled {
+		cStat, xMot = "101", "Cancelamento de NF-e homologado (SIMULACAO - SEM VALOR FISCAL)"
+	}
+	nfeProc := fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
+<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">
+  <NFe>
+    <infNFe Id="NFe%s" versao="4.00">
+      <ide><cUF>%s</cUF><mod>%s</mod><tpAmb>2</tpAmb></ide>
+      <total><ICMSTot><vNF>%.2f</vNF></ICMSTot></total>
+    </infNFe>
+  </NFe>
+  <protNFe versao="4.00">
+    <infProt>
+      <tpAmb>2</tpAmb>
+      <verAplic>SEFAZ-SIMULADOR-1.5</verAplic>
+      <chNFe>%s</chNFe>
+      <dhRecbto>%s</dhRecbto>
+      <nProt>%s</nProt>
+      <digVal>%s</digVal>
+      <cStat>%s</cStat>
+      <xMotivo>%s</xMotivo>
+    </infProt>
+  </protNFe>
+</nfeProc>`, xmlEscape(rec.ChNFe), xmlEscape(rec.CUF), xmlEscape(rec.Mod), rec.VNF,
+		xmlEscape(rec.ChNFe), nowSEFAZ(), xmlEscape(rec.NProt), xmlEscape(rec.DigVal), cStat, xmlEscape(xMot))
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-nfeProc.xml"`, rec.ChNFe))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(nfeProc))
+}
+
 func (s *Server) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	spec := map[string]any{

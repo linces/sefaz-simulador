@@ -65,6 +65,7 @@ docker run --rm -p 8099:8099 sefaz-simulador
 | `POST` | `/antt/v1/ciot` | REST/JSON ANTT CIOT (bloqueia frete abaixo do piso mínimo -> `422`) |
 | `POST` | `/antt/v1/vale-pedagio` | REST/JSON ANTT Vale-Pedágio (bloqueia pagamento em espécie -> `422`) |
 | `GET` | `/v1/preview/{chave}` | Preview SVG offline do documento com marca `SEM VALOR FISCAL` |
+| `GET` | `/v1/xml/{chave}` | Download do XML `nfeProc` simulado (`<tpAmb>2</tpAmb>`) |
 | `GET` | `/openapi.json` | Especificação OpenAPI 3.0 (importável em Postman, Insomnia e Bruno) |
 | `POST` | `/v1/validate` | Validação REST JSON de XML NF-e/NFC-e |
 | `GET` | `/v1/cstats` | Catálogo de `cStat` (`sefaz` vs `svrs`) |
