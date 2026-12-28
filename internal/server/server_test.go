@@ -398,3 +398,89 @@ func TestDistDFeDocZipPersistenceAndOpenAPI(t *testing.T) {
 		t.Fatalf("expected request inspector log, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestV2ChaosContingencyFiscalAndNFCe80mm(t *testing.T) {
+	_, certPEM, err := GenerateSelfSignedCert()
+	if err != nil || len(certPEM) == 0 {
+		t.Fatalf("expected self-signed cert PEM, err=%v", err)
+	}
+	srv := New(Config{DefaultUF: "31", TestCertPEM: certPEM})
+
+	// 1. Public test cert download
+	req := httptest.NewRequest(http.MethodGet, "/v1/test-cert.pem", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "BEGIN CERTIFICATE") {
+		t.Fatalf("expected PEM cert download, got %d", rec.Code)
+	}
+
+	// 2. Global chaos: next 1 call to /ws/NFe* returns 504, while /ws/svcan/* stays 200/107!
+	req = httptest.NewRequest(http.MethodPost, "/v1/chaos", strings.NewReader(`{"httpStatus":504,"remaining":1}`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("expected chaos rule 200, got %d", rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeStatusServico4", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 504 {
+		t.Fatalf("expected primary 504 from global chaos, got %d", rec.Code)
+	}
+	// SVC-AN mirror stays healthy
+	req = httptest.NewRequest(http.MethodPost, "/ws/svcan/NFeStatusServico4", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<cStat>107</cStat>") {
+		t.Fatalf("expected SVC-AN healthy 107, got %d: %s", rec.Code, rec.Body.String())
+	}
+	// Primary recovered automatically after remaining=1
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeStatusServico4", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("expected primary recovered 200, got %d", rec.Code)
+	}
+
+	// 3. EPEC 110140 event -> 135
+	chEpec := makeValidChNFe("3126121234567800019555001000000888100000888")
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeRecepcaoEvento4", strings.NewReader(`<envEvento><infEvento><chNFe>`+chEpec+`</chNFe><tpEvento>110140</tpEvento></infEvento></envEvento>`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>135</cStat>") || !strings.Contains(rec.Body.String(), "EPEC") {
+		t.Fatalf("expected EPEC 135, got: %s", rec.Body.String())
+	}
+
+	// 4. Real ICMS 528 validation
+	chICMS := makeValidChNFe("3126121234567800019555001000000666100000666")
+	badICMS := `<enviNFe><NFe><infNFe Id="NFe` + chICMS + `"><ide><cUF>31</cUF><mod>55</mod><idDest>1</idDest></ide><det><prod><CFOP>5102</CFOP><vProd>100.00</vProd></prod><imposto><ICMS><ICMS00><vBC>100.00</vBC><pICMS>18.00</pICMS><vICMS>5.00</vICMS></ICMS00></ICMS></imposto></det><total><ICMSTot><vNF>100.00</vNF></ICMSTot></total></infNFe></NFe></enviNFe>`
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeAutorizacao4", strings.NewReader(badICMS))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>528</cStat>") {
+		t.Fatalf("expected real ICMS 528, got: %s", rec.Body.String())
+	}
+
+	// 5. CFOP 6xxx with idDest=1 -> 215
+	badCFOP := strings.Replace(badICMS, "<CFOP>5102</CFOP>", "<CFOP>6102</CFOP>", 1)
+	badCFOP = strings.Replace(badCFOP, "<vICMS>5.00</vICMS>", "<vICMS>18.00</vICMS>", 1)
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeAutorizacao4", strings.NewReader(badCFOP))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>215</cStat>") {
+		t.Fatalf("expected CFOP mismatch 215, got: %s", rec.Body.String())
+	}
+
+	// 6. NFC-e (mod=65) thermal 80mm SVG preview
+	chNFCe := makeValidChNFe("3126121234567800019565001000000222100000222")
+	nfceXML := strings.Replace(sampleNFeXML(chNFCe, "15.00", "15.00", false, false), "<mod>55</mod>", "<mod>65</mod>", 1)
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeAutorizacao4", strings.NewReader(nfceXML))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	req = httptest.NewRequest(http.MethodGet, "/v1/preview/"+chNFCe, nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "BOBINA 80mm") {
+		t.Fatalf("expected NFC-e 80mm SVG preview, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

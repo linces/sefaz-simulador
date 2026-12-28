@@ -1,5 +1,13 @@
 # Changelog — sefaz-simulador
 
+## v2.0.0 (2026-12-28)
+- Painel global de caos em runtime (`GET/POST/DELETE /v1/chaos` + botões na UI `GET /`) para testar ACBr/NFePHP/Delphi sem injetar headers.
+- Espelhos de contingência `/ws/svcan/*` e `/ws/svcrs/*` (permanecem saudáveis durante caos no primário `/ws/NFe*`).
+- Evento **`110140` (EPEC)** em `NFeRecepcaoEvento4` (`cStat 135`).
+- Validação fiscal real: **ICMS `528`** (`vICMS != vBC * pICMS`) e coerência **`CFOP 5xxx/6xxx` vs `idDest`**.
+- Layout **bobina térmica `80mm`** em SVG para `NFC-e (mod=65)` em `GET /v1/preview/{chave}`.
+- Flag **`-generate-test-cert`** (certificado TLS autoassinado em memória + download em `GET /v1/test-cert.pem`).
+
 ## v1.8.0 (2026-12-28)
 - `CHANGELOG.md` e `CONTRIBUTING.md` completos.
 - `examples/self_test.py`: script zero-dependência para validar qualquer binário baixado localmente em 1 comando.

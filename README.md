@@ -68,6 +68,9 @@ docker run --rm -p 8099:8099 sefaz-simulador
 | `GET` | `/v1/xml/{chave}` | Download do XML `nfeProc` simulado (`<tpAmb>2</tpAmb>`) |
 | `POST` | `/v1/scenarios/seed` | Popula 3 documentos de exemplo (NF-e `55`, NFC-e `65`, CT-e `57`) |
 | `GET` | `/v1/requests` | Inspeciona as últimas 50 requisições recebidas (método, rota, HTTP, latência) |
+| `GET/POST/DELETE` | `/v1/chaos` | Controla caos global (próximas N reqs em `/ws/NFe*`) sem mexer no client |
+| `POST` | `/ws/svcan/*` e `/ws/svcrs/*` | Espelhos de contingência (permanecem saudáveis durante caos no primário) |
+| `GET` | `/v1/test-cert.pem` | Baixa certificado TLS autoassinado (quando iniciado com `-generate-test-cert`) |
 | `GET` | `/openapi.json` | Especificação OpenAPI 3.0 (importável em Postman, Insomnia e Bruno) |
 | `POST` | `/v1/validate` | Validação REST JSON de XML NF-e/NFC-e |
 | `GET` | `/v1/cstats` | Catálogo de `cStat` (`sefaz` vs `svrs`) |

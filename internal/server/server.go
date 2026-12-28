@@ -16,6 +16,7 @@ type Config struct {
 	DefaultUF        string
 	MaxDistHits      int
 	StateFile        string
+	TestCertPEM      []byte
 }
 
 // Server exposes drop-in SOAP 1.2 SEFAZ webservices, REST diagnostics, and an MCP endpoint.
@@ -23,6 +24,7 @@ type Server struct {
 	cfg   Config
 	store *Store
 	logs  requestRing
+	chaos chaosState
 	mux   *http.ServeMux
 }
 
@@ -63,6 +65,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.logs.Add(newRequestLog(r, sr.status, started))
 		}
 	}()
+	// Global runtime chaos override applies ONLY to primary /ws/NFe* routes
+	// so /ws/svcan/* and /ws/svcrs/* remain healthy for real failover tests!
+	if strings.HasPrefix(r.URL.Path, "/ws/NFe") {
+		if rule := s.chaos.Consume(); rule.Active {
+			if rule.DelayMs > 0 {
+				time.Sleep(time.Duration(rule.DelayMs) * time.Millisecond)
+			}
+			if rule.HTTPStatus >= 400 && rule.HTTPStatus <= 599 {
+				http.Error(sr, http.StatusText(rule.HTTPStatus)+" (global chaos rule)", rule.HTTPStatus)
+				return
+			}
+			if rule.CStat != "" {
+				r.Header.Set("X-Mock-CStat", rule.CStat)
+			}
+			if rule.Profile != "" {
+				r.Header.Set("X-Mock-Profile", rule.Profile)
+			}
+		}
+	}
 	// Deterministic latency/chaos delay.
 	if delayStr := r.Header.Get("X-Mock-Delay-Ms"); delayStr != "" {
 		if ms, err := strconv.Atoi(delayStr); err == nil && ms > 0 && ms <= 30000 {
@@ -90,6 +111,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/v1/reset", s.handleReset)
 	s.mux.HandleFunc("/v1/scenarios/seed", s.handleSeed)
 	s.mux.HandleFunc("/v1/requests", s.handleRequests)
+	s.mux.HandleFunc("/v1/chaos", s.handleChaos)
+	s.mux.HandleFunc("/v1/test-cert.pem", s.handleTestCert)
 
 	// MCP JSON-RPC endpoint
 	s.mux.HandleFunc("/mcp", s.handleMCP)
@@ -102,6 +125,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/ws/NFeRecepcaoEvento4", s.handleEvento)
 	s.mux.HandleFunc("/ws/NFeInutilizacao4", s.handleInutilizacao)
 	s.mux.HandleFunc("/ws/NFeDistribuicaoDFe", s.handleDistDFe)
+
+	// Contingency mirrors (SVC-AN & SVC-RS stay healthy when global chaos hits /ws/NFe*)
+	s.mux.HandleFunc("/ws/svcan/NFeStatusServico4", s.handleStatusServico)
+	s.mux.HandleFunc("/ws/svcan/NFeAutorizacao4", s.handleAutorizacao)
+	s.mux.HandleFunc("/ws/svcrs/NFeStatusServico4", s.handleStatusServico)
+	s.mux.HandleFunc("/ws/svcrs/NFeAutorizacao4", s.handleAutorizacao)
 
 	// Drop-in SOAP 1.2 CT-e 4.00 & MDF-e 3.00 + REST NFS-e Nacional
 	s.mux.HandleFunc("/ws/CTeStatusServicoV4", s.handleCTeStatus)
@@ -146,7 +175,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":               true,
 		"service":          "sefaz-simulador",
-		"version":          "1.7.0",
+		"version":          "2.0.0",
 		"tpAmb":            2,
 		"documentsStored":  docs,
 		"receiptsStored":   recs,
@@ -204,6 +233,9 @@ a{color:#38bdf8;text-decoration:none}
 <div class="actions">
 <button type="button" onclick="fetch('/v1/scenarios/seed',{method:'POST'}).then(()=>location.reload())">Gerar 3 exemplos</button>
 <button type="button" class="sec" onclick="fetch('/v1/reset',{method:'POST'}).then(()=>location.reload())">Limpar estado</button>
+<button type="button" class="sec" onclick="fetch('/v1/chaos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({httpStatus:504,remaining:3})}).then(()=>location.reload())">Caos: 3x 504</button>
+<button type="button" class="sec" onclick="fetch('/v1/chaos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cStat:'656',profile:'svrs',remaining:3})}).then(()=>location.reload())">Caos: 3x 656 SVRS</button>
+<button type="button" class="sec" onclick="fetch('/v1/chaos',{method:'DELETE'}).then(()=>location.reload())">Restaurar</button>
 <a class="btn sec" href="/openapi.json">OpenAPI 3.0</a>
 <a class="btn sec" href="/v1/requests">Ultimas reqs</a>
 <a class="btn sec" href="/v1/cstats">Catalogo cStat</a>
@@ -468,11 +500,15 @@ func (s *Server) handleEvento(w http.ResponseWriter, r *http.Request) {
 		writeSOAP(w, eventoSOAP(uf, ch, tp, "", "528", "Rejeicao: Cancelamento negado pois ha MDF-e ativo vinculado ao CT-e"))
 		return
 	}
-	// Manifestacao do Destinatario (210200/210210/210220/210240) applies to supplier NF-es
-	// that may not exist in the local issuer store.
-	if tp == "210200" || tp == "210210" || tp == "210220" || tp == "210240" {
+	// Manifestacao do Destinatario (210200/210210/210220/210240) and EPEC (110140)
+	// apply even when the document was not previously emitted in the local store.
+	if tp == "210200" || tp == "210210" || tp == "210220" || tp == "210240" || tp == "110140" {
 		_, _ = s.store.RecordEvent(ch, tp)
-		writeSOAP(w, eventoSOAP(uf, ch, tp, s.store.NextProtocol(uf), "135", "Evento registrado e vinculado a NF-e (Manifestacao do Destinatario)"))
+		label := "Manifestacao do Destinatario"
+		if tp == "110140" {
+			label = "EPEC Contingencia"
+		}
+		writeSOAP(w, eventoSOAP(uf, ch, tp, s.store.NextProtocol(uf), "135", "Evento registrado e vinculado a NF-e ("+label+")"))
 		s.maybeSaveState()
 		return
 	}

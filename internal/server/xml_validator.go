@@ -60,6 +60,13 @@ func ExtractInfNFeData(raw []byte, requireSignature bool, profile string) Valida
 		ibscbsTag  bool
 		emitCNPJ   string
 		inEmit     bool
+		idDest     string
+		cfopList   []string
+		vBC        float64
+		pICMS      float64
+		vICMS      float64
+		hasICMS    bool
+		inICMSItem bool
 	)
 
 	for {
@@ -116,6 +123,8 @@ func ExtractInfNFeData(raw []byte, requireSignature bool, profile string) Valida
 			case "IBSCBSTot":
 				res.HasIBSCBS = true
 				inIBSCBST = true
+			case "ICMS00", "ICMS10", "ICMS20":
+				inICMSItem = true
 			case "infEvento":
 				inEvent = true
 			}
@@ -137,6 +146,8 @@ func ExtractInfNFeData(raw []byte, requireSignature bool, profile string) Valida
 				inTotal = false
 			case "IBSCBSTot":
 				inIBSCBST = false
+			case "ICMS00", "ICMS10", "ICMS20":
+				inICMSItem = false
 			case "infEvento":
 				inEvent = false
 			}
@@ -154,7 +165,29 @@ func ExtractInfNFeData(raw []byte, requireSignature bool, profile string) Valida
 					res.Mod = val
 				case "tpAmb":
 					res.TpAmb = val
+				case "idDest":
+					idDest = val
 				}
+			}
+			if inICMSItem {
+				switch currentTag {
+				case "vBC":
+					if f, err := strconv.ParseFloat(val, 64); err == nil {
+						vBC = f
+						hasICMS = true
+					}
+				case "pICMS":
+					if f, err := strconv.ParseFloat(val, 64); err == nil {
+						pICMS = f
+					}
+				case "vICMS":
+					if f, err := strconv.ParseFloat(val, 64); err == nil {
+						vICMS = f
+					}
+				}
+			}
+			if inProd && currentTag == "CFOP" {
+				cfopList = append(cfopList, val)
 			}
 			if inEmit && currentTag == "CNPJ" {
 				emitCNPJ = val
@@ -243,6 +276,26 @@ func ExtractInfNFeData(raw []byte, requireSignature bool, profile string) Valida
 	// Check NT 2025.002 IBS/CBS basic coherence.
 	if ibscbsTag && (vIBSSum < 0 || vCBSSum < 0) {
 		return failValidation("215", profile, "NT 2025.002: valores de vIBS/vCBS nao podem ser negativos.")
+	}
+
+	// Real ICMS 528 validation when vBC, pICMS and vICMS are provided.
+	if hasICMS && vBC > 0 && pICMS > 0 {
+		expectedICMS := vBC * (pICMS / 100.0)
+		if math.Abs(vICMS-expectedICMS) > 0.05 {
+			return failValidation("528", profile, fmt.Sprintf("vICMS (%.2f) difere de vBC*pICMS (%.2f).", vICMS, expectedICMS))
+		}
+	}
+
+	// CFOP coherence vs idDest (1=interna expects 5xxx, 2=interestadual expects 6xxx).
+	if idDest != "" {
+		for _, cfop := range cfopList {
+			if idDest == "1" && strings.HasPrefix(cfop, "6") {
+				return failValidation("215", profile, fmt.Sprintf("Operacao interna (idDest=1) incompativel com CFOP interestadual %s.", cfop))
+			}
+			if idDest == "2" && strings.HasPrefix(cfop, "5") {
+				return failValidation("215", profile, fmt.Sprintf("Operacao interestadual (idDest=2) incompativel com CFOP interno %s.", cfop))
+			}
+		}
 	}
 
 	// Check item sum vs vNF (tolerance 0.05 for rounding).
