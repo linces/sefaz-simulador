@@ -375,4 +375,18 @@ func TestDistDFeDocZipPersistenceAndOpenAPI(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "<cStat>135</cStat>") {
 		t.Fatalf("expected 135 for Manifestacao 210210, got: %s", rec.Body.String())
 	}
+
+	// Seed 3 realistic docs + verify they appear in GET /
+	req = httptest.NewRequest(http.MethodPost, "/v1/scenarios/seed", nil)
+	rec = httptest.NewRecorder()
+	srv2.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"seeded"`) {
+		t.Fatalf("expected seed 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	rec = httptest.NewRecorder()
+	srv2.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/v1/xml/") || !strings.Contains(rec.Body.String(), "/v1/preview/") {
+		t.Fatalf("expected seeded doc links in status UI, got %d", rec.Code)
+	}
 }

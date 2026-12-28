@@ -80,6 +80,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/v1/cstats", s.handleCStats)
 	s.mux.HandleFunc("/v1/validate", s.handleValidateREST)
 	s.mux.HandleFunc("/v1/reset", s.handleReset)
+	s.mux.HandleFunc("/v1/scenarios/seed", s.handleSeed)
 
 	// MCP JSON-RPC endpoint
 	s.mux.HandleFunc("/mcp", s.handleMCP)
@@ -136,7 +137,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":               true,
 		"service":          "sefaz-simulador",
-		"version":          "1.1.0",
+		"version":          "1.6.0",
 		"tpAmb":            2,
 		"documentsStored":  docs,
 		"receiptsStored":   recs,
@@ -151,42 +152,68 @@ func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	docs, recs, inuts := s.store.Counts()
+	list := s.store.ListDocsSorted()
+	var docRows strings.Builder
+	for _, d := range list {
+		st := "Autorizado"
+		if d.Cancelled {
+			st = "Cancelado"
+		}
+		docRows.WriteString(`<tr><td><code>` + xmlEscape(d.Mod) + `</code></td><td><code>` + xmlEscape(d.ChNFe) + `</code></td><td>` + xmlEscape(st) + `</td><td><a href="/v1/xml/` + xmlEscape(d.ChNFe) + `">XML</a> | <a href="/v1/preview/` + xmlEscape(d.ChNFe) + `">SVG</a></td></tr>`)
+	}
+	docsCard := ""
+	if len(list) > 0 {
+		docsCard = `<div class="card"><h2>Documentos no simulador</h2><table><thead><tr><th>Mod</th><th>Chave</th><th>Status</th><th>Arquivos</th></tr></thead><tbody>` + docRows.String() + `</tbody></table></div>`
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>sefaz-simulador</title><style>
 body{margin:0;background:#0f172a;color:#e2e8f0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:32px;line-height:1.5}
-.wrap{max-width:860px;margin:0 auto}
+.wrap{max-width:900px;margin:0 auto}
 .card{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:20px;margin-bottom:16px}
 h1{margin:0 0 6px;font-size:22px;color:#f8fafc}
+h2{margin:0 0 10px;font-size:15px;color:#f8fafc}
 p{margin:0 0 12px;color:#94a3b8;font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:12px}
 .stat{background:#0b1220;border:1px solid #1f2937;border-radius:8px;padding:12px}
 .num{font-size:24px;font-weight:700;color:#38bdf8}
 .lbl{font-size:12px;color:#94a3b8}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button,a.btn{background:#0284c7;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+button.sec,a.sec{background:#1e293b;color:#e2e8f0;border:1px solid #334155}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #1f2937}
 th{color:#94a3b8;font-weight:600}
 code{background:#1e293b;padding:2px 6px;border-radius:4px;color:#e2e8f0;font-size:12px}
+a{color:#38bdf8;text-decoration:none}
 </style></head><body><div class="wrap">
-<div class="card"><h1>sefaz-simulador</h1><p>Simulador local SOAP 1.2 NF-e/NFC-e 4.00 (tpAmb=2, sem valor fiscal, 100% offline).</p>
+<div class="card"><h1>sefaz-simulador</h1><p>Simulador local SOAP 1.2 NF-e/NFC-e 4.00, CT-e 4.00, MDF-e 3.00, NFS-e Nacional e ANTT (tpAmb=2, sem valor fiscal, 100% offline).</p>
 <div class="grid">
 <div class="stat"><div class="num">`+strconv.Itoa(docs)+`</div><div class="lbl">Documentos autorizados</div></div>
 <div class="stat"><div class="num">`+strconv.Itoa(recs)+`</div><div class="lbl">Recibos assincronos</div></div>
 <div class="stat"><div class="num">`+strconv.Itoa(inuts)+`</div><div class="lbl">Faixas inutilizadas</div></div>
-</div></div>
-<div class="card"><table><thead><tr><th>Metodo</th><th>Rota</th><th>Funcao</th></tr></thead><tbody>
+</div>
+<div class="actions">
+<button type="button" onclick="fetch('/v1/scenarios/seed',{method:'POST'}).then(()=>location.reload())">Gerar 3 exemplos</button>
+<button type="button" class="sec" onclick="fetch('/v1/reset',{method:'POST'}).then(()=>location.reload())">Limpar estado</button>
+<a class="btn sec" href="/openapi.json">OpenAPI 3.0</a>
+<a class="btn sec" href="/v1/cstats">Catalogo cStat</a>
+<a class="btn sec" href="/health">Health</a>
+</div></div>`+docsCard+`
+<div class="card"><h2>Rotas disponiveis</h2><table><thead><tr><th>Metodo</th><th>Rota</th><th>Funcao</th></tr></thead><tbody>
 <tr><td>POST</td><td><code>/ws/NFeStatusServico4</code></td><td>Status do servico (107)</td></tr>
 <tr><td>POST</td><td><code>/ws/NFeAutorizacao4</code></td><td>Autorizacao sincrona (100/104) ou assincrona indSinc=0 (103)</td></tr>
 <tr><td>POST</td><td><code>/ws/NFeRetAutorizacao4</code></td><td>Consulta recibo assincrono (nRec -> 104/100 ou 106)</td></tr>
 <tr><td>POST</td><td><code>/ws/NFeConsultaProtocolo4</code></td><td>Consulta por chNFe (100/217)</td></tr>
-<tr><td>POST</td><td><code>/ws/NFeRecepcaoEvento4</code></td><td>Cancelamento e eventos (135/217)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeRecepcaoEvento4</code></td><td>Cancelamento, eventos e Manifestacao 2102xx (135/217/528)</td></tr>
 <tr><td>POST</td><td><code>/ws/NFeInutilizacao4</code></td><td>Inutilizacao de numeracao (102 -> bloqueia com 206)</td></tr>
-<tr><td>POST</td><td><code>/ws/NFeDistribuicaoDFe</code></td><td>Distribuicao DFe (137 / 656)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeDistribuicaoDFe</code></td><td>Distribuicao DFe docZip gzip+base64 (138/137/656)</td></tr>
 <tr><td>POST</td><td><code>/ws/CTeRecepcaoSincV4</code></td><td>CT-e 4.00 sincrono (rejeita tpCTe=2 extinto)</td></tr>
 <tr><td>POST</td><td><code>/ws/MDFeRecepcaoSinc</code></td><td>MDF-e 3.00 (vincula CT-e e bloqueia cancelamento 528)</td></tr>
 <tr><td>POST</td><td><code>/ws/MDFeRecepcaoEvento</code></td><td>Encerramento MDF-e (110112 libera CT-e)</td></tr>
 <tr><td>POST</td><td><code>/nfse/v1/dps</code></td><td>NFS-e Nacional SEFIN (DPS JSON -> NFSe)</td></tr>
 <tr><td>POST</td><td><code>/antt/v1/ciot</code></td><td>ANTT CIOT (bloqueia frete abaixo do piso minimo)</td></tr>
 <tr><td>POST</td><td><code>/antt/v1/vale-pedagio</code></td><td>ANTT Vale-Pedagio (bloqueia pagamento em especie)</td></tr>
+<tr><td>POST</td><td><code>/v1/scenarios/seed</code></td><td>Gera 3 documentos de exemplo (NF-e 55, NFC-e 65, CT-e 57)</td></tr>
 <tr><td>GET</td><td><code>/v1/preview/{chave}</code></td><td>Preview SVG offline sem valor fiscal</td></tr>
 <tr><td>GET</td><td><code>/v1/xml/{chave}</code></td><td>Download do XML nfeProc simulado (tpAmb=2)</td></tr>
 <tr><td>GET</td><td><code>/openapi.json</code></td><td>Especificacao OpenAPI 3.0 (Postman/Insomnia/Bruno)</td></tr>
@@ -218,8 +245,46 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.store.Reset()
+	s.maybeSaveState()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "documentsStored": 0})
+}
+
+func buildKeyMod11(base43 string) string {
+	w, total := 2, 0
+	for i := 42; i >= 0; i-- {
+		total += int(base43[i]-'0') * w
+		w++
+		if w > 9 {
+			w = 2
+		}
+	}
+	mod := total % 11
+	dv := 0
+	if mod >= 2 {
+		dv = 11 - mod
+	}
+	return base43 + strconv.Itoa(dv)
+}
+
+func (s *Server) handleSeed(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	seeds := []DocRecord{
+		{ChNFe: buildKeyMod11("3126121234567800019555001000001001100001001"), Mod: "55", CUF: "31", VNF: 249.90, DigVal: "seed-nfe-55"},
+		{ChNFe: buildKeyMod11("3126121234567800019565001000001002100001002"), Mod: "65", CUF: "31", VNF: 42.50, DigVal: "seed-nfce-65"},
+		{ChNFe: buildKeyMod11("3126121234567800019557001000001003100001003"), Mod: "57", CUF: "31", VNF: 1850.00, DigVal: "seed-cte-57"},
+	}
+	var seeded []string
+	for _, d := range seeds {
+		rec, _, _ := s.store.Authorize(d)
+		seeded = append(seeded, rec.ChNFe)
+	}
+	s.maybeSaveState()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "seeded": seeded, "documentsStored": s.store.Count()})
 }
 
 func (s *Server) handleStatusServico(w http.ResponseWriter, r *http.Request) {
