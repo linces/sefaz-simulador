@@ -29,6 +29,12 @@ var (
 	reTpEvento = regexp.MustCompile(`<tpEvento>\s*(\d{6})\s*</tpEvento>`)
 	reCNPJ     = regexp.MustCompile(`<CNPJ>\s*(\d{14})\s*</CNPJ>`)
 	reCUF      = regexp.MustCompile(`<cUF>\s*(\d{2})\s*</cUF>`)
+	reIndSinc  = regexp.MustCompile(`<indSinc>\s*([01])\s*</indSinc>`)
+	reNRec     = regexp.MustCompile(`<nRec>\s*(\d+)\s*</nRec>`)
+	reMod      = regexp.MustCompile(`<mod>\s*(\d{2})\s*</mod>`)
+	reSerie    = regexp.MustCompile(`<serie>\s*(\d+)\s*</serie>`)
+	reNNFIni   = regexp.MustCompile(`<nNFIni>\s*(\d+)\s*</nNFIni>`)
+	reNNFFin   = regexp.MustCompile(`<nNFFin>\s*(\d+)\s*</nNFFin>`)
 )
 
 // New builds a configured HTTP server ready to serve locally or inside CI.
@@ -62,6 +68,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) routes() {
+	// Minimal sober status page (no frameworks, no external assets)
+	s.mux.HandleFunc("/", s.handleStatusPage)
+
 	// REST diagnostics & helpers
 	s.mux.HandleFunc("/health", s.handleHealth)
 	s.mux.HandleFunc("/v1/cstats", s.handleCStats)
@@ -71,11 +80,13 @@ func (s *Server) routes() {
 	// MCP JSON-RPC endpoint
 	s.mux.HandleFunc("/mcp", s.handleMCP)
 
-	// Drop-in SOAP 1.2 SEFAZ NF-e/NFC-e 4.00 endpoints (case-friendly aliases)
+	// Drop-in SOAP 1.2 SEFAZ NF-e/NFC-e 4.00 endpoints
 	s.mux.HandleFunc("/ws/NFeStatusServico4", s.handleStatusServico)
 	s.mux.HandleFunc("/ws/NFeAutorizacao4", s.handleAutorizacao)
+	s.mux.HandleFunc("/ws/NFeRetAutorizacao4", s.handleRetAutorizacao)
 	s.mux.HandleFunc("/ws/NFeConsultaProtocolo4", s.handleConsultaProtocolo)
 	s.mux.HandleFunc("/ws/NFeRecepcaoEvento4", s.handleEvento)
+	s.mux.HandleFunc("/ws/NFeInutilizacao4", s.handleInutilizacao)
 	s.mux.HandleFunc("/ws/NFeDistribuicaoDFe", s.handleDistDFe)
 }
 
@@ -102,15 +113,60 @@ func writeSOAP(w http.ResponseWriter, body []byte) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	docs, recs, inuts := s.store.Counts()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":               true,
 		"service":          "sefaz-simulador",
-		"version":          "1.0.0",
+		"version":          "1.1.0",
 		"tpAmb":            2,
-		"documentsStored":  s.store.Count(),
+		"documentsStored":  docs,
+		"receiptsStored":   recs,
+		"inutilizacoes":    inuts,
 		"requireSignature": s.cfg.RequireSignature,
 	})
+}
+
+func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	docs, recs, inuts := s.store.Counts()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = io.WriteString(w, `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>sefaz-simulador</title><style>
+body{margin:0;background:#0f172a;color:#e2e8f0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:32px;line-height:1.5}
+.wrap{max-width:860px;margin:0 auto}
+.card{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:20px;margin-bottom:16px}
+h1{margin:0 0 6px;font-size:22px;color:#f8fafc}
+p{margin:0 0 12px;color:#94a3b8;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:12px}
+.stat{background:#0b1220;border:1px solid #1f2937;border-radius:8px;padding:12px}
+.num{font-size:24px;font-weight:700;color:#38bdf8}
+.lbl{font-size:12px;color:#94a3b8}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #1f2937}
+th{color:#94a3b8;font-weight:600}
+code{background:#1e293b;padding:2px 6px;border-radius:4px;color:#e2e8f0;font-size:12px}
+</style></head><body><div class="wrap">
+<div class="card"><h1>sefaz-simulador</h1><p>Simulador local SOAP 1.2 NF-e/NFC-e 4.00 (tpAmb=2, sem valor fiscal, 100% offline).</p>
+<div class="grid">
+<div class="stat"><div class="num">`+strconv.Itoa(docs)+`</div><div class="lbl">Documentos autorizados</div></div>
+<div class="stat"><div class="num">`+strconv.Itoa(recs)+`</div><div class="lbl">Recibos assincronos</div></div>
+<div class="stat"><div class="num">`+strconv.Itoa(inuts)+`</div><div class="lbl">Faixas inutilizadas</div></div>
+</div></div>
+<div class="card"><table><thead><tr><th>Metodo</th><th>Rota</th><th>Funcao</th></tr></thead><tbody>
+<tr><td>POST</td><td><code>/ws/NFeStatusServico4</code></td><td>Status do servico (107)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeAutorizacao4</code></td><td>Autorizacao sincrona (100/104) ou assincrona indSinc=0 (103)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeRetAutorizacao4</code></td><td>Consulta recibo assincrono (nRec -> 104/100 ou 106)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeConsultaProtocolo4</code></td><td>Consulta por chNFe (100/217)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeRecepcaoEvento4</code></td><td>Cancelamento e eventos (135/217)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeInutilizacao4</code></td><td>Inutilizacao de numeracao (102 -> bloqueia com 206)</td></tr>
+<tr><td>POST</td><td><code>/ws/NFeDistribuicaoDFe</code></td><td>Distribuicao DFe (137 / 656)</td></tr>
+<tr><td>POST</td><td><code>/v1/validate</code></td><td>Validacao REST JSON (NT 2025.002)</td></tr>
+<tr><td>GET</td><td><code>/v1/cstats</code></td><td>Catalogo de cStat (sefaz vs svrs)</td></tr>
+<tr><td>POST</td><td><code>/mcp</code></td><td>JSON-RPC 2.0 MCP offline</td></tr>
+</tbody></table></div></div></body></html>`)
 }
 
 func (s *Server) handleCStats(w http.ResponseWriter, _ *http.Request) {
@@ -168,6 +224,20 @@ func (s *Server) handleAutorizacao(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Reject numbering inside a previously voided range (cStat 206).
+	if len(vr.ChNFe) == 44 {
+		cnpj := vr.ChNFe[6:20]
+		mod := vr.ChNFe[20:22]
+		serie := strings.TrimLeft(vr.ChNFe[22:25], "0")
+		if serie == "" {
+			serie = "0"
+		}
+		if num, err := strconv.Atoi(vr.ChNFe[25:34]); err == nil && s.store.IsInutilizado(vr.CUF, cnpj, mod, serie, num) {
+			writeSOAP(w, autorizacaoSOAP(vr.CUF, vr.ChNFe, "", "", "206", xMotivoFor("206", profile)))
+			return
+		}
+	}
+
 	rec, dup, sameDigest := s.store.Authorize(DocRecord{
 		ChNFe:  vr.ChNFe,
 		DigVal: vr.DigVal,
@@ -183,7 +253,77 @@ func (s *Server) handleAutorizacao(w http.ResponseWriter, r *http.Request) {
 		writeSOAP(w, autorizacaoSOAP(vr.CUF, vr.ChNFe, "", "", code, xMotivoFor(code, profile)))
 		return
 	}
+
+	// Asynchronous mode (indSinc=0): issue nRec and wait for NFeRetAutorizacao4 polling.
+	if m := reIndSinc.FindSubmatch(raw); len(m) == 2 && string(m[1]) == "0" {
+		receipt := s.store.SaveReceipt(ReceiptRecord{
+			CUF:     rec.CUF,
+			ChNFe:   rec.ChNFe,
+			NProt:   rec.NProt,
+			DigVal:  rec.DigVal,
+			CStat:   "100",
+			XMotivo: xMotivoFor("100", profile),
+		})
+		writeSOAP(w, retAutorizacaoAsyncSOAP(rec.CUF, receipt.NRec))
+		return
+	}
+
 	writeSOAP(w, autorizacaoSOAP(rec.CUF, rec.ChNFe, rec.NProt, rec.DigVal, "100", xMotivoFor("100", profile)))
+}
+
+func (s *Server) handleRetAutorizacao(w http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	uf, profile := s.ufAndProfile(r, raw)
+	nRec := ""
+	if m := reNRec.FindSubmatch(raw); len(m) == 2 {
+		nRec = string(m[1])
+	}
+	if forced := strings.TrimSpace(r.Header.Get("X-Mock-CStat")); forced != "" {
+		writeSOAP(w, retAutorizacaoPollSOAP(uf, nRec, "", "", "", forced, xMotivoFor(forced, profile)))
+		return
+	}
+	rec, ok := s.store.GetReceipt(nRec)
+	if !ok {
+		writeSOAP(w, retAutorizacaoPollSOAP(uf, nRec, "", "", "", "106", xMotivoFor("106", profile)))
+		return
+	}
+	writeSOAP(w, retAutorizacaoPollSOAP(rec.CUF, rec.NRec, rec.ChNFe, rec.NProt, rec.DigVal, rec.CStat, rec.XMotivo))
+}
+
+func (s *Server) handleInutilizacao(w http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	uf, profile := s.ufAndProfile(r, raw)
+	cnpj, mod, serie, nIniStr, nFinStr := "", "55", "1", "1", "1"
+	if m := reCNPJ.FindSubmatch(raw); len(m) == 2 {
+		cnpj = string(m[1])
+	}
+	if m := reMod.FindSubmatch(raw); len(m) == 2 {
+		mod = string(m[1])
+	}
+	if m := reSerie.FindSubmatch(raw); len(m) == 2 {
+		serie = strings.TrimLeft(string(m[1]), "0")
+		if serie == "" {
+			serie = "0"
+		}
+	}
+	if m := reNNFIni.FindSubmatch(raw); len(m) == 2 {
+		nIniStr = string(m[1])
+	}
+	if m := reNNFFin.FindSubmatch(raw); len(m) == 2 {
+		nFinStr = string(m[1])
+	}
+	if forced := strings.TrimSpace(r.Header.Get("X-Mock-CStat")); forced != "" {
+		writeSOAP(w, inutilizacaoSOAP(uf, cnpj, mod, serie, nIniStr, nFinStr, "", forced, xMotivoFor(forced, profile)))
+		return
+	}
+	nIni, _ := strconv.Atoi(nIniStr)
+	nFin, _ := strconv.Atoi(nFinStr)
+	if nIni <= 0 || nFin < nIni {
+		writeSOAP(w, inutilizacaoSOAP(uf, cnpj, mod, serie, nIniStr, nFinStr, "", "215", xMotivoFor("215", profile)))
+		return
+	}
+	rec := s.store.SaveInut(InutRecord{CUF: uf, CNPJ: cnpj, Mod: mod, Serie: serie, NIni: nIni, NFin: nFin})
+	writeSOAP(w, inutilizacaoSOAP(uf, cnpj, mod, serie, nIniStr, nFinStr, rec.NProt, "102", xMotivoFor("102", profile)))
 }
 
 func (s *Server) handleConsultaProtocolo(w http.ResponseWriter, r *http.Request) {

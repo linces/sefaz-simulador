@@ -20,18 +20,46 @@ type DocRecord struct {
 	ReceivedAt time.Time `json:"receivedAt"`
 }
 
+// ReceiptRecord stores an asynchronous NF-e batch receipt (indSinc=0 -> nRec -> NFeRetAutorizacao4).
+type ReceiptRecord struct {
+	NRec      string    `json:"nRec"`
+	CUF       string    `json:"cUF"`
+	ChNFe     string    `json:"chNFe"`
+	NProt     string    `json:"nProt"`
+	DigVal    string    `json:"digVal"`
+	CStat     string    `json:"cStat"`
+	XMotivo   string    `json:"xMotivo"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// InutRecord stores a voided numbering range (NFeInutilizacao4 -> cStat 102 / rejects future with 206).
+type InutRecord struct {
+	CUF       string    `json:"cUF"`
+	CNPJ      string    `json:"cnpj"`
+	Mod       string    `json:"mod"`
+	Serie     string    `json:"serie"`
+	NIni      int       `json:"nNFIni"`
+	NFin      int       `json:"nNFFin"`
+	NProt     string    `json:"nProt"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // Store keeps mock state thread-safely in memory with zero external database.
 type Store struct {
 	mu       sync.RWMutex
 	docs     map[string]*DocRecord
+	receipts map[string]*ReceiptRecord
+	inuts    []InutRecord
 	distHits map[string]int
 	seq      atomic.Int64
+	recSeq   atomic.Int64
 }
 
 // NewStore creates an empty in-memory mock store.
 func NewStore() *Store {
 	return &Store{
 		docs:     make(map[string]*DocRecord),
+		receipts: make(map[string]*ReceiptRecord),
 		distHits: make(map[string]int),
 	}
 }
@@ -109,10 +137,76 @@ func (s *Store) Count() int {
 	return len(s.docs)
 }
 
+// NextReceipt generates a 15-digit asynchronous batch receipt number (nRec).
+func (s *Store) NextReceipt(cUF string) string {
+	if len(cUF) != 2 {
+		cUF = "31"
+	}
+	n := s.recSeq.Add(1)
+	return fmt.Sprintf("%s1000000%06d", cUF, n)
+}
+
+// SaveReceipt stores an async batch receipt for polling via NFeRetAutorizacao4.
+func (s *Store) SaveReceipt(r ReceiptRecord) ReceiptRecord {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r.NRec == "" {
+		r.NRec = s.NextReceipt(r.CUF)
+	}
+	r.CreatedAt = time.Now().UTC()
+	cp := r
+	s.receipts[r.NRec] = &cp
+	return cp
+}
+
+// GetReceipt looks up a previously submitted async batch receipt.
+func (s *Store) GetReceipt(nRec string) (ReceiptRecord, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	r, ok := s.receipts[nRec]
+	if !ok {
+		return ReceiptRecord{}, false
+	}
+	return *r, true
+}
+
+// SaveInut stores a voided NF-e/NFC-e numbering range.
+func (s *Store) SaveInut(rec InutRecord) InutRecord {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec.CreatedAt = time.Now().UTC()
+	if rec.NProt == "" {
+		rec.NProt = s.NextProtocol(rec.CUF)
+	}
+	s.inuts = append(s.inuts, rec)
+	return rec
+}
+
+// IsInutilizado reports whether a document's numbering falls inside a voided range.
+func (s *Store) IsInutilizado(cUF, cnpj, mod, serie string, num int) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, r := range s.inuts {
+		if r.CUF == cUF && (r.CNPJ == "" || r.CNPJ == cnpj) && r.Mod == mod && r.Serie == serie && num >= r.NIni && num <= r.NFin {
+			return true
+		}
+	}
+	return false
+}
+
+// Counts returns (docs, receipts, inuts).
+func (s *Store) Counts() (int, int, int) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.docs), len(s.receipts), len(s.inuts)
+}
+
 // Reset clears all stored documents and counters.
 func (s *Store) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.docs = make(map[string]*DocRecord)
+	s.receipts = make(map[string]*ReceiptRecord)
+	s.inuts = nil
 	s.distHits = make(map[string]int)
 }

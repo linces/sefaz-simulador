@@ -43,10 +43,13 @@ docker run --rm -p 8099:8099 sefaz-simulador
 
 | Método | Rota | Descrição |
 |---|---|---|
+| `GET` | `/` | Página de status local (contadores em tempo real e tabela de rotas) |
 | `POST` | `/ws/NFeStatusServico4` | SOAP 1.2 Status do Serviço (`107`) |
-| `POST` | `/ws/NFeAutorizacao4` | SOAP 1.2 Autorização (`100`/`104`), duplicidade (`204`/`539`), schema (`215`), assinatura (`297`), total (`610`) |
+| `POST` | `/ws/NFeAutorizacao4` | SOAP 1.2 Autorização síncrona (`100`/`104`) ou assíncrona `indSinc=0` (`103`), duplicidade (`204`/`539`), inutilizada (`206`), schema (`215`), assinatura (`297`), total (`610`) |
+| `POST` | `/ws/NFeRetAutorizacao4` | SOAP 1.2 Consulta recibo assíncrono (`nRec` -> `104`/`100` ou `106`) |
 | `POST` | `/ws/NFeConsultaProtocolo4` | SOAP 1.2 Consulta por `chNFe` (`100`/`217`) |
 | `POST` | `/ws/NFeRecepcaoEvento4` | SOAP 1.2 Eventos / Cancelamento (`135`/`217`) |
+| `POST` | `/ws/NFeInutilizacao4` | SOAP 1.2 Inutilização de numeração (`102`, bloqueia emissão futura na faixa com `206`) |
 | `POST` | `/ws/NFeDistribuicaoDFe` | SOAP 1.2 DFe (`137` e `656` após `-max-dist-hits`) |
 | `POST` | `/v1/validate` | Validação REST JSON de XML NF-e/NFC-e |
 | `GET` | `/v1/cstats` | Catálogo de `cStat` (`sefaz` vs `svrs`) |

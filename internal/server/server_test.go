@@ -171,3 +171,52 @@ func TestMCPEndpoint(t *testing.T) {
 		t.Fatalf("unexpected MCP response: %s", rec.Body.String())
 	}
 }
+
+func TestAsyncBatchAndInutilizacaoAndStatusPage(t *testing.T) {
+	srv := New(Config{DefaultUF: "31"})
+
+	// 1. Async batch (indSinc=0) -> 103 + nRec -> poll NFeRetAutorizacao4 -> 104/100
+	chAsync := makeValidChNFe("3126121234567800019555001000000777100000777")
+	asyncXML := strings.Replace(sampleNFeXML(chAsync, "25.00", "25.00", false, false), "<indSinc>1</indSinc>", "<indSinc>0</indSinc>", 1)
+	req := httptest.NewRequest(http.MethodPost, "/ws/NFeAutorizacao4", strings.NewReader(asyncXML))
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>103</cStat>") {
+		t.Fatalf("expected 103 async receipt, got: %s", rec.Body.String())
+	}
+	m := reNRec.FindStringSubmatch(rec.Body.String())
+	if len(m) != 2 {
+		t.Fatalf("missing nRec in response: %s", rec.Body.String())
+	}
+	pollXML := fmt.Sprintf(`<consReciNFe><nRec>%s</nRec></consReciNFe>`, m[1])
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeRetAutorizacao4", strings.NewReader(pollXML))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>104</cStat>") || !strings.Contains(rec.Body.String(), "<cStat>100</cStat>") {
+		t.Fatalf("expected 104/100 on poll, got: %s", rec.Body.String())
+	}
+
+	// 2. Inutilizacao range 800-805 -> 102, then authoring 802 -> 206
+	inutXML := `<inutNFe><infInut><cUF>31</cUF><CNPJ>12345678000195</CNPJ><mod>55</mod><serie>1</serie><nNFIni>800</nNFIni><nNFFin>805</nNFFin></infInut></inutNFe>`
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeInutilizacao4", strings.NewReader(inutXML))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>102</cStat>") {
+		t.Fatalf("expected 102 inutilizacao, got: %s", rec.Body.String())
+	}
+	chVoid := makeValidChNFe("3126121234567800019555001000000802100000802")
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeAutorizacao4", strings.NewReader(sampleNFeXML(chVoid, "10.00", "10.00", false, false)))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>206</cStat>") {
+		t.Fatalf("expected 206 voided numbering, got: %s", rec.Body.String())
+	}
+
+	// 3. Status page GET / -> 200 HTML
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "sefaz-simulador") {
+		t.Fatalf("expected status page 200, got %d", rec.Code)
+	}
+}
