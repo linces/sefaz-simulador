@@ -1,0 +1,61 @@
+package main
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/linces/sefaz-dropin-mock/internal/server"
+)
+
+func main() {
+	addr := flag.String("addr", ":8099", "HTTP/HTTPS listen address")
+	defaultUF := flag.String("uf", "31", "Default cUF (e.g. 31=MG, 35=SP)")
+	reqSig := flag.Bool("require-signature", false, "Reject NF-e XML missing <Signature> (cStat 297)")
+	maxDist := flag.Int("max-dist-hits", 20, "Max NFeDistribuicaoDFe calls per CNPJ before simulating cStat 656")
+	certFile := flag.String("cert", "", "Optional TLS server certificate PEM")
+	keyFile := flag.String("key", "", "Optional TLS server key PEM")
+	caFile := flag.String("ca", "", "Optional client CA PEM (enables mTLS when combined with -mtls)")
+	mtls := flag.Bool("mtls", false, "Require client certificate (mTLS)")
+	flag.Parse()
+
+	handler := server.New(server.Config{
+		RequireSignature: *reqSig,
+		DefaultUF:        *defaultUF,
+		MaxDistHits:      *maxDist,
+	})
+
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	if *certFile != "" && *keyFile != "" {
+		tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+		if *mtls {
+			tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
+			if *caFile != "" {
+				pemBytes, err := os.ReadFile(*caFile)
+				if err != nil {
+					log.Fatalf("read CA file: %v", err)
+				}
+				pool := x509.NewCertPool()
+				if !pool.AppendCertsFromPEM(pemBytes) {
+					log.Fatalf("invalid CA PEM: %s", *caFile)
+				}
+				tlsCfg.ClientCAs = pool
+			}
+		}
+		srv.TLSConfig = tlsCfg
+		log.Printf("sefaz-dropin-mock listening on https://%s (mtls=%v, requireSig=%v)", *addr, *mtls, *reqSig)
+		log.Fatal(srv.ListenAndServeTLS(*certFile, *keyFile))
+	}
+
+	log.Printf("sefaz-dropin-mock listening on http://%s (tpAmb=2, requireSig=%v)", *addr, *reqSig)
+	log.Fatal(srv.ListenAndServe())
+}

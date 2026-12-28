@@ -1,0 +1,8 @@
+*.exe
+*.pem
+*.key
+*.pfx
+*.p12
+dist/
+bin/
+.env

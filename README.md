@@ -1,0 +1,77 @@
+# SEFAZ Drop-In Mock Server
+
+Simulador open-source (MIT) em binário único Go para testar emissores fiscais NF-e/NFC-e 4.00 localmente ou em CI/CD, sem depender da instabilidade do ambiente de homologação da SEFAZ e sem exigir PostgreSQL ou Node.js.
+
+**Aviso:** Todas as respostas forçam `<tpAmb>2</tpAmb>` (sem valor fiscal) e o servidor nunca envia dados para a SEFAZ, Receita Federal ou qualquer serviço externo.
+
+## Diferenciais
+
+- **Drop-In SOAP 1.2 + XML:** aponte a URL de homologação do seu cliente real diretamente para `/ws/*`.
+- **Zero dependências externas / Zero DB:** binário único Go (pure stdlib) com estado em memória thread-safe.
+- **Modo Caos Determinístico via HTTP Headers ou CNPJ gatilho:** simule `cStat` `204`, `215`, `297`, `528`, `539`, `610`, `656`, latência (`X-Mock-Delay-Ms`), `HTTP 504` (`X-Mock-HTTP-Status`) e diferenças de `xMotivo` entre perfil `sefaz` e `svrs`.
+- **Validação estrutural `NT 2025.002` (IBS/CBS):** checagem básica de `IBSCBS`/`IBSCBSTot`, chave de acesso (44 dígitos + DV módulo 11) e soma dos itens vs `vNF`.
+- **mTLS e checagem de XMLDSig opcionais:** via flags `-mtls`, `-cert`, `-key`, `-ca` e `-require-signature`.
+- **Endpoint MCP (`POST /mcp`):** JSON-RPC 2.0 para agentes validarem XMLs e consultarem `cStat` offline.
+- **Exemplos gratuitos em 3 linguagens:** `examples/go/`, `examples/python/` e `examples/delphi/` (sem componentes pagos).
+
+## Como rodar
+
+```bash
+go run ./cmd/sefaz-mock -addr :8099
+```
+
+Com assinatura obrigatória (`cStat 297`):
+
+```bash
+go run ./cmd/sefaz-mock -addr :8099 -require-signature
+```
+
+Com TLS/mTLS opcional:
+
+```bash
+go run ./cmd/sefaz-mock -addr :8443 -cert server.pem -key server.key -ca ca.pem -mtls
+```
+
+Via Docker:
+
+```bash
+docker build -t sefaz-dropin-mock .
+docker run --rm -p 8099:8099 sefaz-dropin-mock
+```
+
+## Endpoints
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `POST` | `/ws/NFeStatusServico4` | SOAP 1.2 Status do Serviço (`107`) |
+| `POST` | `/ws/NFeAutorizacao4` | SOAP 1.2 Autorização (`100`/`104`), duplicidade (`204`/`539`), schema (`215`), assinatura (`297`), total (`610`) |
+| `POST` | `/ws/NFeConsultaProtocolo4` | SOAP 1.2 Consulta por `chNFe` (`100`/`217`) |
+| `POST` | `/ws/NFeRecepcaoEvento4` | SOAP 1.2 Eventos / Cancelamento (`135`/`217`) |
+| `POST` | `/ws/NFeDistribuicaoDFe` | SOAP 1.2 DFe (`137` e `656` após `-max-dist-hits`) |
+| `POST` | `/v1/validate` | Validação REST JSON de XML NF-e/NFC-e |
+| `GET` | `/v1/cstats` | Catálogo de `cStat` (`sefaz` vs `svrs`) |
+| `POST` | `/v1/reset` | Limpa o estado em memória |
+| `GET` | `/health` | Healthcheck JSON |
+| `POST` | `/mcp` | JSON-RPC 2.0 MCP (`sefaz_validate_xml`, `sefaz_lookup_cstat`) |
+
+## Headers de Modo Caos
+
+| Header | Exemplo | Efeito |
+|---|---|---|
+| `X-Mock-CStat` | `656` | Força o `cStat` de resposta |
+| `X-Mock-Profile` | `svrs` ou `sefaz` | Alterna texto realista de `xMotivo` |
+| `X-Mock-UF` | `31` | Define `cUF` da resposta |
+| `X-Mock-Delay-Ms` | `2500` | Injeta latência para testar timeout |
+| `X-Mock-HTTP-Status` | `504` | Força erro HTTP (teste de contingência SVC/offline) |
+
+CNPJs gatilho (sem precisar de header): `00000000000215` (`215`) e `00000000000656` (`656`).
+
+## Testes
+
+```bash
+go test -v ./...
+```
+
+## Licença
+
+MIT
