@@ -22,6 +22,7 @@ type Config struct {
 type Server struct {
 	cfg   Config
 	store *Store
+	logs  requestRing
 	mux   *http.ServeMux
 }
 
@@ -55,6 +56,13 @@ func New(cfg Config) *Server {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
+	sr := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	defer func() {
+		if r.URL.Path != "/v1/requests" && r.URL.Path != "/" {
+			s.logs.Add(newRequestLog(r, sr.status, started))
+		}
+	}()
 	// Deterministic latency/chaos delay.
 	if delayStr := r.Header.Get("X-Mock-Delay-Ms"); delayStr != "" {
 		if ms, err := strconv.Atoi(delayStr); err == nil && ms > 0 && ms <= 30000 {
@@ -64,11 +72,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Deterministic HTTP status override (e.g. 504 to test SVC/offline fallback).
 	if codeStr := r.Header.Get("X-Mock-HTTP-Status"); codeStr != "" {
 		if code, err := strconv.Atoi(codeStr); err == nil && code >= 400 && code <= 599 {
-			http.Error(w, http.StatusText(code)+" (simulated by sefaz-simulador)", code)
+			http.Error(sr, http.StatusText(code)+" (simulated by sefaz-simulador)", code)
 			return
 		}
 	}
-	s.mux.ServeHTTP(w, r)
+	s.mux.ServeHTTP(sr, r)
 }
 
 func (s *Server) routes() {
@@ -81,6 +89,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/v1/validate", s.handleValidateREST)
 	s.mux.HandleFunc("/v1/reset", s.handleReset)
 	s.mux.HandleFunc("/v1/scenarios/seed", s.handleSeed)
+	s.mux.HandleFunc("/v1/requests", s.handleRequests)
 
 	// MCP JSON-RPC endpoint
 	s.mux.HandleFunc("/mcp", s.handleMCP)
@@ -137,7 +146,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":               true,
 		"service":          "sefaz-simulador",
-		"version":          "1.6.0",
+		"version":          "1.7.0",
 		"tpAmb":            2,
 		"documentsStored":  docs,
 		"receiptsStored":   recs,
@@ -196,6 +205,7 @@ a{color:#38bdf8;text-decoration:none}
 <button type="button" onclick="fetch('/v1/scenarios/seed',{method:'POST'}).then(()=>location.reload())">Gerar 3 exemplos</button>
 <button type="button" class="sec" onclick="fetch('/v1/reset',{method:'POST'}).then(()=>location.reload())">Limpar estado</button>
 <a class="btn sec" href="/openapi.json">OpenAPI 3.0</a>
+<a class="btn sec" href="/v1/requests">Ultimas reqs</a>
 <a class="btn sec" href="/v1/cstats">Catalogo cStat</a>
 <a class="btn sec" href="/health">Health</a>
 </div></div>`+docsCard+`

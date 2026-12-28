@@ -389,4 +389,12 @@ func TestDistDFeDocZipPersistenceAndOpenAPI(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/v1/xml/") || !strings.Contains(rec.Body.String(), "/v1/preview/") {
 		t.Fatalf("expected seeded doc links in status UI, got %d", rec.Code)
 	}
+
+	// Request inspector ring buffer
+	req = httptest.NewRequest(http.MethodGet, "/v1/requests", nil)
+	rec = httptest.NewRecorder()
+	srv2.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/v1/scenarios/seed") {
+		t.Fatalf("expected request inspector log, got %d: %s", rec.Code, rec.Body.String())
+	}
 }

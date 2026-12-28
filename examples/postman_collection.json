@@ -1,0 +1,61 @@
+{
+  "info": {
+    "name": "sefaz-simulador (local offline)",
+    "description": "Colecao pronta para Postman, Insomnia e Bruno contra http://127.0.0.1:8099 (sem valor fiscal, tpAmb=2).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "baseUrl", "value": "http://127.0.0.1:8099" }],
+  "item": [
+    { "name": "Healthcheck", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+    { "name": "Seed 3 exemplos (NF-e/NFC-e/CT-e)", "request": { "method": "POST", "url": "{{baseUrl}}/v1/scenarios/seed" } },
+    { "name": "Ultimas requisicoes", "request": { "method": "GET", "url": "{{baseUrl}}/v1/requests" } },
+    { "name": "OpenAPI 3.0", "request": { "method": "GET", "url": "{{baseUrl}}/openapi.json" } },
+    {
+      "name": "Status Servico NF-e (107)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/soap+xml; charset=utf-8" }],
+        "body": { "mode": "raw", "raw": "<consStatServ versao=\"4.00\"><tpAmb>2</tpAmb><cUF>31</cUF></consStatServ>" },
+        "url": "{{baseUrl}}/ws/NFeStatusServico4"
+      }
+    },
+    {
+      "name": "Chaos 656 (SVRS)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Mock-CStat", "value": "656" },
+          { "key": "X-Mock-Profile", "value": "svrs" }
+        ],
+        "url": "{{baseUrl}}/ws/NFeStatusServico4"
+      }
+    },
+    {
+      "name": "NFS-e Nacional (DPS)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"prestador\":\"12345678000195\",\"ibscbs\":{\"vIBS\":1.2,\"vCBS\":8.8}}" },
+        "url": "{{baseUrl}}/nfse/v1/dps"
+      }
+    },
+    {
+      "name": "ANTT CIOT (teste bloqueio piso)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"rntrc\":\"12345678\",\"valorFrete\":500,\"pisoMinimo\":900}" },
+        "url": "{{baseUrl}}/antt/v1/ciot"
+      }
+    },
+    {
+      "name": "MCP tools/list",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}" },
+        "url": "{{baseUrl}}/mcp"
+      }
+    }
+  ]
+}
