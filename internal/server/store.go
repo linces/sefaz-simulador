@@ -46,21 +46,23 @@ type InutRecord struct {
 
 // Store keeps mock state thread-safely in memory with zero external database.
 type Store struct {
-	mu       sync.RWMutex
-	docs     map[string]*DocRecord
-	receipts map[string]*ReceiptRecord
-	inuts    []InutRecord
-	distHits map[string]int
-	seq      atomic.Int64
-	recSeq   atomic.Int64
+	mu         sync.RWMutex
+	docs       map[string]*DocRecord
+	receipts   map[string]*ReceiptRecord
+	inuts      []InutRecord
+	activeMDFe map[string][]string // chMDFe -> linked chCTe slice
+	distHits   map[string]int
+	seq        atomic.Int64
+	recSeq     atomic.Int64
 }
 
 // NewStore creates an empty in-memory mock store.
 func NewStore() *Store {
 	return &Store{
-		docs:     make(map[string]*DocRecord),
-		receipts: make(map[string]*ReceiptRecord),
-		distHits: make(map[string]int),
+		docs:       make(map[string]*DocRecord),
+		receipts:   make(map[string]*ReceiptRecord),
+		activeMDFe: make(map[string][]string),
+		distHits:   make(map[string]int),
 	}
 }
 
@@ -201,6 +203,38 @@ func (s *Store) Counts() (int, int, int) {
 	return len(s.docs), len(s.receipts), len(s.inuts)
 }
 
+// AuthorizeMDFe stores an active MDF-e and its linked CT-e keys.
+func (s *Store) AuthorizeMDFe(chMDFe, cUF string, linkedCTes []string) (DocRecord, bool, bool) {
+	rec, dup, same := s.Authorize(DocRecord{ChNFe: chMDFe, Mod: "58", CUF: cUF})
+	if !dup && len(linkedCTes) > 0 {
+		s.mu.Lock()
+		s.activeMDFe[chMDFe] = append([]string(nil), linkedCTes...)
+		s.mu.Unlock()
+	}
+	return rec, dup, same
+}
+
+// CloseMDFe marks an MDF-e closed (releases linked CT-es for cancellation).
+func (s *Store) CloseMDFe(chMDFe string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.activeMDFe, chMDFe)
+}
+
+// HasActiveMDFeForCTe checks if any open MDF-e references the given CT-e key.
+func (s *Store) HasActiveMDFeForCTe(chCTe string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, list := range s.activeMDFe {
+		for _, c := range list {
+			if c == chCTe {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Reset clears all stored documents and counters.
 func (s *Store) Reset() {
 	s.mu.Lock()
@@ -208,5 +242,6 @@ func (s *Store) Reset() {
 	s.docs = make(map[string]*DocRecord)
 	s.receipts = make(map[string]*ReceiptRecord)
 	s.inuts = nil
+	s.activeMDFe = make(map[string][]string)
 	s.distHits = make(map[string]int)
 }

@@ -220,3 +220,63 @@ func TestAsyncBatchAndInutilizacaoAndStatusPage(t *testing.T) {
 		t.Fatalf("expected status page 200, got %d", rec.Code)
 	}
 }
+
+func TestCTeMDFeLinkBlockAndNFSeNacional(t *testing.T) {
+	srv := New(Config{DefaultUF: "31"})
+	chCTe := makeValidChNFe("3126121234567800019557001000000100100000100")
+	chMDFe := makeValidChNFe("3126121234567800019558001000000200100000200")
+
+	// 1. Abolished tpCTe=2 -> 215
+	req := httptest.NewRequest(http.MethodPost, "/ws/CTeRecepcaoSincV4", strings.NewReader(`<CTe><infCte Id="CTe`+chCTe+`"><ide><tpCTe>2</tpCTe></ide></infCte></CTe>`))
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>215</cStat>") {
+		t.Fatalf("expected 215 for tpCTe=2, got: %s", rec.Body.String())
+	}
+
+	// 2. Authorize valid CT-e -> 100
+	req = httptest.NewRequest(http.MethodPost, "/ws/CTeRecepcaoSincV4", strings.NewReader(`<CTe><infCte Id="CTe`+chCTe+`"><ide><tpCTe>0</tpCTe></ide></infCte></CTe>`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>100</cStat>") {
+		t.Fatalf("expected 100 for valid CT-e, got: %s", rec.Body.String())
+	}
+
+	// 3. Authorize MDF-e linking that CT-e -> 100
+	req = httptest.NewRequest(http.MethodPost, "/ws/MDFeRecepcaoSinc", strings.NewReader(`<MDFe><infMDFe Id="MDFe`+chMDFe+`"><infDoc><infCTe><chCTe>`+chCTe+`</chCTe></infCTe></infDoc></infMDFe></MDFe>`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>100</cStat>") {
+		t.Fatalf("expected 100 for MDF-e, got: %s", rec.Body.String())
+	}
+
+	// 4. Try cancelling linked CT-e while MDF-e is open -> 528
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeRecepcaoEvento4", strings.NewReader(`<envEvento><infEvento><chCTe>`+chCTe+`</chCTe><tpEvento>110111</tpEvento></infEvento></envEvento>`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>528</cStat>") {
+		t.Fatalf("expected 528 active MDF-e block, got: %s", rec.Body.String())
+	}
+
+	// 5. Close MDF-e (110112) -> 135, then CT-e cancel succeeds -> 135
+	req = httptest.NewRequest(http.MethodPost, "/ws/MDFeRecepcaoEvento", strings.NewReader(`<evEncMDFe><chMDFe>`+chMDFe+`</chMDFe><tpEvento>110112</tpEvento></evEncMDFe>`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>135</cStat>") {
+		t.Fatalf("expected 135 on MDF-e close, got: %s", rec.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeRecepcaoEvento4", strings.NewReader(`<envEvento><infEvento><chCTe>`+chCTe+`</chCTe><tpEvento>110111</tpEvento></infEvento></envEvento>`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<cStat>135</cStat>") {
+		t.Fatalf("expected 135 on CT-e cancel after MDF-e close, got: %s", rec.Body.String())
+	}
+
+	// 6. NFS-e Nacional DPS JSON -> 201 Created
+	req = httptest.NewRequest(http.MethodPost, "/nfse/v1/dps", strings.NewReader(`{"prestador":"12345678000195","ibscbs":{"vIBS":1.0,"vCBS":4.0}}`))
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"SEFIN_NACIONAL"`) {
+		t.Fatalf("expected 201 NFSe Nacional, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

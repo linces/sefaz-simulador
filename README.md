@@ -51,6 +51,11 @@ docker run --rm -p 8099:8099 sefaz-simulador
 | `POST` | `/ws/NFeRecepcaoEvento4` | SOAP 1.2 Eventos / Cancelamento (`135`/`217`) |
 | `POST` | `/ws/NFeInutilizacao4` | SOAP 1.2 Inutilização de numeração (`102`, bloqueia emissão futura na faixa com `206`) |
 | `POST` | `/ws/NFeDistribuicaoDFe` | SOAP 1.2 DFe (`137` e `656` após `-max-dist-hits`) |
+| `POST` | `/ws/CTeStatusServicoV4` | SOAP 1.2 Status CT-e 4.00 (`107`) |
+| `POST` | `/ws/CTeRecepcaoSincV4` | SOAP 1.2 CT-e 4.00 síncrono (rejeita `tpCTe=2` extinto -> `215`) |
+| `POST` | `/ws/MDFeRecepcaoSinc` | SOAP 1.2 MDF-e 3.00 (vincula CT-e e bloqueia cancelamento -> `528`) |
+| `POST` | `/ws/MDFeRecepcaoEvento` | SOAP 1.2 Encerramento MDF-e (`110112`, libera CT-e vinculado) |
+| `POST` | `/nfse/v1/dps` | REST/JSON NFS-e Nacional (SEFIN/DPS com suporte `ibscbs`) |
 | `POST` | `/v1/validate` | Validação REST JSON de XML NF-e/NFC-e |
 | `GET` | `/v1/cstats` | Catálogo de `cStat` (`sefaz` vs `svrs`) |
 | `POST` | `/v1/reset` | Limpa o estado em memória |

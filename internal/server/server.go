@@ -88,6 +88,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/ws/NFeRecepcaoEvento4", s.handleEvento)
 	s.mux.HandleFunc("/ws/NFeInutilizacao4", s.handleInutilizacao)
 	s.mux.HandleFunc("/ws/NFeDistribuicaoDFe", s.handleDistDFe)
+
+	// Drop-in SOAP 1.2 CT-e 4.00 & MDF-e 3.00 + REST NFS-e Nacional
+	s.mux.HandleFunc("/ws/CTeStatusServicoV4", s.handleCTeStatus)
+	s.mux.HandleFunc("/ws/CTeRecepcaoSincV4", s.handleCTeAutorizacao)
+	s.mux.HandleFunc("/ws/MDFeRecepcaoSinc", s.handleMDFeAutorizacao)
+	s.mux.HandleFunc("/ws/MDFeRecepcaoEvento", s.handleMDFeEvento)
+	s.mux.HandleFunc("/nfse/v1/dps", s.handleNFSeNacional)
 }
 
 func (s *Server) ufAndProfile(r *http.Request, body []byte) (string, string) {
@@ -163,6 +170,10 @@ code{background:#1e293b;padding:2px 6px;border-radius:4px;color:#e2e8f0;font-siz
 <tr><td>POST</td><td><code>/ws/NFeRecepcaoEvento4</code></td><td>Cancelamento e eventos (135/217)</td></tr>
 <tr><td>POST</td><td><code>/ws/NFeInutilizacao4</code></td><td>Inutilizacao de numeracao (102 -> bloqueia com 206)</td></tr>
 <tr><td>POST</td><td><code>/ws/NFeDistribuicaoDFe</code></td><td>Distribuicao DFe (137 / 656)</td></tr>
+<tr><td>POST</td><td><code>/ws/CTeRecepcaoSincV4</code></td><td>CT-e 4.00 sincrono (rejeita tpCTe=2 extinto)</td></tr>
+<tr><td>POST</td><td><code>/ws/MDFeRecepcaoSinc</code></td><td>MDF-e 3.00 (vincula CT-e e bloqueia cancelamento 528)</td></tr>
+<tr><td>POST</td><td><code>/ws/MDFeRecepcaoEvento</code></td><td>Encerramento MDF-e (110112 libera CT-e)</td></tr>
+<tr><td>POST</td><td><code>/nfse/v1/dps</code></td><td>NFS-e Nacional SEFIN (DPS JSON -> NFSe)</td></tr>
 <tr><td>POST</td><td><code>/v1/validate</code></td><td>Validacao REST JSON (NT 2025.002)</td></tr>
 <tr><td>GET</td><td><code>/v1/cstats</code></td><td>Catalogo de cStat (sefaz vs svrs)</td></tr>
 <tr><td>POST</td><td><code>/mcp</code></td><td>JSON-RPC 2.0 MCP offline</td></tr>
@@ -351,12 +362,18 @@ func (s *Server) handleEvento(w http.ResponseWriter, r *http.Request) {
 	ch, tp := "", "110111"
 	if m := reChNFe.FindSubmatch(raw); len(m) == 2 {
 		ch = string(m[1])
+	} else if m := reChCTe.FindSubmatch(raw); len(m) == 2 {
+		ch = string(m[1])
 	}
 	if m := reTpEvento.FindSubmatch(raw); len(m) == 2 {
 		tp = string(m[1])
 	}
 	if forced := strings.TrimSpace(r.Header.Get("X-Mock-CStat")); forced != "" {
 		writeSOAP(w, eventoSOAP(uf, ch, tp, "", forced, xMotivoFor(forced, profile)))
+		return
+	}
+	if (tp == "110111" || tp == "110112") && s.store.HasActiveMDFeForCTe(ch) {
+		writeSOAP(w, eventoSOAP(uf, ch, tp, "", "528", "Rejeicao: Cancelamento negado pois ha MDF-e ativo vinculado ao CT-e"))
 		return
 	}
 	rec, ok := s.store.RecordEvent(ch, tp)
