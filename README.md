@@ -100,6 +100,17 @@ CNPJs gatilho (sem precisar de header): `00000000000215` (`215`) e `000000000006
 go test -v ./...
 ```
 
+## Ferramentas Online e Ecossistema
+
+- **Validador online gratuito NT 2025.002 (`IBS/CBS`):** [https://zaptvupt.com.br/ferramentas/validador-nt-2025-002/](https://zaptvupt.com.br/ferramentas/validador-nt-2025-002/)
+- **Emissão NF-e, NFC-e, NFS-e Nacional e DF-e:** [https://ecossistemafiscal.com.br/](https://ecossistemafiscal.com.br/)
+- **Biblioteca / SDKs comerciais para Delphi e projetos fiscais:** [https://zaptvupt.com.br/dev/](https://zaptvupt.com.br/dev/)
+- **Outros repositórios gratuitos (`MITNC-1.0`):**
+  - [`linces/nfe-xml-lint-go`](https://github.com/linces/nfe-xml-lint-go)
+  - [`linces/cnpj-alfanumerico-br`](https://github.com/linces/cnpj-alfanumerico-br)
+  - [`linces/cnpj-alfanumerico-go`](https://github.com/linces/cnpj-alfanumerico-go)
+  - [`linces/delphi-lc214-cclasstrib-reforma-2027`](https://github.com/linces/delphi-lc214-cclasstrib-reforma-2027)
+
 ## Licença
 
 **MIT + NO CLAUDE License (`MITNC-1.0`)** — `SPDX-License-Identifier: LicenseRef-MITNC-1.0`  
