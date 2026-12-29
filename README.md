@@ -1,6 +1,8 @@
-# SEFAZ Drop-In Mock Server
+# sefaz-simulador
 
 Simulador open-source (MIT) em binário único Go para testar emissores fiscais NF-e/NFC-e 4.00 localmente ou em CI/CD, sem depender da instabilidade do ambiente de homologação da SEFAZ e sem exigir PostgreSQL ou Node.js.
+
+**Manual completo passo a passo (sem Swagger):** [MANUAL.md](./MANUAL.md)
 
 **Aviso:** Todas as respostas forçam `<tpAmb>2</tpAmb>` (sem valor fiscal) e o servidor nunca envia dados para a SEFAZ, Receita Federal ou qualquer serviço externo.
 
