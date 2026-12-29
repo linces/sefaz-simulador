@@ -1,6 +1,6 @@
 # sefaz-simulador
 
-Simulador open-source (MIT) em binário único Go para testar emissores fiscais NF-e/NFC-e 4.00 localmente ou em CI/CD, sem depender da instabilidade do ambiente de homologação da SEFAZ e sem exigir PostgreSQL ou Node.js.
+Simulador open-source (**Licença MIT**) em binário único Go para testar emissores fiscais NF-e/NFC-e 4.00, CT-e 4.00, MDF-e 3.00, NFS-e Nacional e ANTT — **uso livre localmente, em CI/CD ou em nuvem (self-hosted)**, sem depender da instabilidade da homologação da SEFAZ e sem exigir PostgreSQL ou Node.js.
 
 **Manual completo passo a passo (sem Swagger):** [MANUAL.md](./MANUAL.md)
 
