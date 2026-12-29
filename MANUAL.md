@@ -136,4 +136,4 @@ Envie `tpEvento=110140` para `/ws/NFeRecepcaoEvento4` — o simulador registra o
 - **Preciso instalar PostgreSQL ou Node.js?** Não. É um único binário sem banco externo.
 - **Meus dados ou certificados saem da minha máquina?** Não. Tudo roda 100% local e offline.
 - **Posso usar no GitHub Actions / CI?** Sim. Basta subir o binário Linux em background e rodar seus testes contra `http://127.0.0.1:8099`.
-- **Posso alterar e usar em empresa?** Sim. A licença é **MIT**.
+- **Posso alterar e usar em empresa?** Sim, salvo entidades excluídas pelos termos da licença **`MITNC-1.1` (`MIT + No Claude / No Capture`, `LicenseRef-MITNC-1.1`)**. Veja o texto completo em [LICENSE](./LICENSE).

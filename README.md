@@ -1,6 +1,6 @@
 # sefaz-simulador
 
-Simulador open-source (**Licença MIT**) em binário único Go para testar emissores fiscais NF-e/NFC-e 4.00, CT-e 4.00, MDF-e 3.00, NFS-e Nacional e ANTT — **uso livre localmente, em CI/CD ou em nuvem (self-hosted)**, sem depender da instabilidade da homologação da SEFAZ e sem exigir PostgreSQL ou Node.js.
+Simulador **source-available** (**Licença MIT + No Claude / No Capture — [`MITNC-1.1`](./LICENSE)**, `LicenseRef-MITNC-1.1`) em binário único Go para testar emissores fiscais NF-e/NFC-e 4.00, CT-e 4.00, MDF-e 3.00, NFS-e Nacional e ANTT — **uso livre localmente, em CI/CD ou em nuvem**, exceto para entidades excluídas nos termos da licença `MITNC-1.1`, sem depender da instabilidade da homologação da SEFAZ e sem exigir PostgreSQL ou Node.js.
 
 **Manual completo passo a passo (sem Swagger):** [MANUAL.md](./MANUAL.md)
 
@@ -100,4 +100,5 @@ go test -v ./...
 
 ## Licença
 
-MIT
+**MIT + No Claude / No Capture License (`MITNC-1.1`)** — `SPDX-License-Identifier: LicenseRef-MITNC-1.1`  
+Consulte o texto integral em [LICENSE](./LICENSE). *(Licença source-available, não classificada como OSI Open Source.)*
