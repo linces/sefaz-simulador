@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strconv"
 	"strings"
@@ -60,9 +62,17 @@ func New(cfg Config) *Server {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	sr := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	var capturedBody string
+	if r.Body != nil && r.Method == http.MethodPost && !strings.HasPrefix(r.URL.Path, "/v1/requests") {
+		raw, _ := io.ReadAll(io.LimitReader(r.Body, 32<<10))
+		capturedBody = string(raw)
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+	}
 	defer func() {
-		if r.URL.Path != "/v1/requests" && r.URL.Path != "/" {
-			s.logs.Add(newRequestLog(r, sr.status, started))
+		if !strings.HasPrefix(r.URL.Path, "/v1/requests") && r.URL.Path != "/" {
+			entry := newRequestLog(r, sr.status, started)
+			entry.ReqBody = capturedBody
+			s.logs.Add(entry)
 		}
 	}()
 	// Global runtime chaos override applies ONLY to primary /ws/NFe* routes
@@ -111,6 +121,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/v1/reset", s.handleReset)
 	s.mux.HandleFunc("/v1/scenarios/seed", s.handleSeed)
 	s.mux.HandleFunc("/v1/requests", s.handleRequests)
+	s.mux.HandleFunc("/v1/requests/", s.handleRequestAction)
+	s.mux.HandleFunc("/v1/suite/run", s.handleRunSuite)
 	s.mux.HandleFunc("/v1/chaos", s.handleChaos)
 	s.mux.HandleFunc("/v1/test-cert.pem", s.handleTestCert)
 
@@ -175,7 +187,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":               true,
 		"service":          "sefaz-simulador",
-		"version":          "2.0.0",
+		"version":          "2.1.0",
 		"tpAmb":            2,
 		"documentsStored":  docs,
 		"receiptsStored":   recs,
@@ -236,6 +248,7 @@ a{color:#38bdf8;text-decoration:none}
 <button type="button" class="sec" onclick="fetch('/v1/chaos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({httpStatus:504,remaining:3})}).then(()=>location.reload())">Caos: 3x 504</button>
 <button type="button" class="sec" onclick="fetch('/v1/chaos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cStat:'656',profile:'svrs',remaining:3})}).then(()=>location.reload())">Caos: 3x 656 SVRS</button>
 <button type="button" class="sec" onclick="fetch('/v1/chaos',{method:'DELETE'}).then(()=>location.reload())">Restaurar</button>
+<a class="btn sec" href="/v1/suite/run">Suíte 12/12</a>
 <a class="btn sec" href="/openapi.json">OpenAPI 3.0</a>
 <a class="btn sec" href="/v1/requests">Ultimas reqs</a>
 <a class="btn sec" href="/v1/cstats">Catalogo cStat</a>
@@ -290,6 +303,46 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 	s.maybeSaveState()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "documentsStored": 0})
+}
+
+func (s *Server) handleRequestAction(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	rest := strings.TrimPrefix(r.URL.Path, "/v1/requests/")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		http.Error(w, `{"error":"request id required"}`, http.StatusBadRequest)
+		return
+	}
+	id, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		http.Error(w, `{"error":"invalid id"}`, http.StatusBadRequest)
+		return
+	}
+	entry, ok := s.logs.GetByID(id)
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "request not found"})
+		return
+	}
+	if len(parts) == 2 && parts[1] == "replay" && r.Method == http.MethodPost {
+		rr := httptest.NewRequest(entry.Method, entry.Path, bytes.NewBufferString(entry.ReqBody))
+		if entry.CStatHdr != "" {
+			rr.Header.Set("X-Mock-CStat", entry.CStatHdr)
+		}
+		if entry.Profile != "" {
+			rr.Header.Set("X-Mock-Profile", entry.Profile)
+		}
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, rr)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":           true,
+			"replayedId":   entry.ID,
+			"status":       rec.Code,
+			"responseBody": rec.Body.String(),
+		})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "request": entry})
 }
 
 func buildKeyMod11(base43 string) string {

@@ -1,5 +1,9 @@
 # Changelog — sefaz-simulador
 
+## v2.1.0 (2026-12-29)
+- **Suíte integrada de conformidade (`GET/POST /v1/suite/run`):** roda **12 cenários fiscais reais** de forma isolada e retorna relatório JSON (`passed: 12/12`), com botão **`Suíte 12/12`** no painel `GET /`.
+- **Replay de 1 clique (`GET /v1/requests/{id}` + `POST /v1/requests/{id}/replay`):** captura ID sequencial e payload (`ReqBody`, até `32 KB`) para reexecução instantânea após correção no ERP.
+
 ## v2.0.0 (2026-12-28)
 - Painel global de caos em runtime (`GET/POST/DELETE /v1/chaos` + botões na UI `GET /`) para testar ACBr/NFePHP/Delphi sem injetar headers.
 - Espelhos de contingência `/ws/svcan/*` e `/ws/svcrs/*` (permanecem saudáveis durante caos no primário `/ws/NFe*`).

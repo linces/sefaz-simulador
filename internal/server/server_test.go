@@ -484,3 +484,40 @@ func TestV2ChaosContingencyFiscalAndNFCe80mm(t *testing.T) {
 		t.Fatalf("expected NFC-e 80mm SVG preview, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestV21SuiteAndReplay(t *testing.T) {
+	srv := New(Config{DefaultUF: "31"})
+
+	// 1. Built-in 12/12 compliance suite
+	req := httptest.NewRequest(http.MethodPost, "/v1/suite/run", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"passed":12`) || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("expected 12/12 suite pass, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Capture & Replay request #1 via /v1/requests/{id}/replay
+	req = httptest.NewRequest(http.MethodPost, "/ws/NFeStatusServico4", strings.NewReader(`<consStatServ versao="4.00"><cUF>31</cUF></consStatServ>`))
+	req.Header.Set("X-Mock-CStat", "656")
+	req.Header.Set("X-Mock-Profile", "svrs")
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/requests", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	var listResp struct {
+		Requests []RequestLog `json:"requests"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listResp); err != nil || len(listResp.Requests) == 0 {
+		t.Fatalf("expected logged requests, err=%v body=%s", err, rec.Body.String())
+	}
+	id := fmt.Sprintf("%d", listResp.Requests[0].ID)
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/requests/"+id+"/replay", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "aguardar 1 hora") {
+		t.Fatalf("expected replayed 656 svrs response, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

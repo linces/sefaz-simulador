@@ -7,8 +7,9 @@ import (
 	"time"
 )
 
-// RequestLog records a compact snapshot of recent HTTP traffic for offline debugging.
+// RequestLog records a compact snapshot of recent HTTP traffic for offline debugging & replay.
 type RequestLog struct {
+	ID       int64  `json:"id"`
 	Time     string `json:"time"`
 	Method   string `json:"method"`
 	Path     string `json:"path"`
@@ -16,22 +17,37 @@ type RequestLog struct {
 	Duration string `json:"duration"`
 	CStatHdr string `json:"xMockCStat,omitempty"`
 	Profile  string `json:"xMockProfile,omitempty"`
+	ReqBody  string `json:"reqBody,omitempty"`
 }
 
 const maxRequestLogs = 50
 
 type requestRing struct {
 	mu      sync.RWMutex
+	seq     int64
 	entries []RequestLog
 }
 
 func (rr *requestRing) Add(e RequestLog) {
 	rr.mu.Lock()
 	defer rr.mu.Unlock()
+	rr.seq++
+	e.ID = rr.seq
 	rr.entries = append(rr.entries, e)
 	if len(rr.entries) > maxRequestLogs {
 		rr.entries = append([]RequestLog(nil), rr.entries[len(rr.entries)-maxRequestLogs:]...)
 	}
+}
+
+func (rr *requestRing) GetByID(id int64) (RequestLog, bool) {
+	rr.mu.RLock()
+	defer rr.mu.RUnlock()
+	for _, e := range rr.entries {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return RequestLog{}, false
 }
 
 func (rr *requestRing) List(limit int) []RequestLog {
